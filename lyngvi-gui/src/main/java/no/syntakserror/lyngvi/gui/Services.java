@@ -8,6 +8,7 @@ import no.syntakserror.lyngvi.gui.viewmodel.AppLog;
 import no.syntakserror.lyngvi.gui.viewmodel.Async;
 import no.syntakserror.lyngvi.gui.viewmodel.ConfigViewModel;
 import no.syntakserror.lyngvi.gui.viewmodel.GatewayViewModel;
+import no.syntakserror.lyngvi.gui.viewmodel.HostGitViewModel;
 import no.syntakserror.lyngvi.gui.viewmodel.LenientBundle;
 import no.syntakserror.lyngvi.gui.viewmodel.SandboxContext;
 import no.syntakserror.lyngvi.gui.viewmodel.SessionViewModel;
@@ -23,12 +24,12 @@ import no.syntakserror.lyngvi.gui.viewmodel.StackViewModel;
  */
 public record Services(SandboxContext ctx, Settings settings, AppLog log, Async async, StackViewModel stack, ConfigViewModel config,
                        SessionViewModel sessions, GatewayViewModel gateway, AgentsViewModel agents, SkillsViewModel skills,
-                       Languages languages) {
+                       HostGitViewModel hostGit, Languages languages) {
 
     public static Services create(SandboxContext ctx, Settings settings, AppLog log, Async async) {
         return new Services(ctx, settings, log, async, new StackViewModel(ctx, async, log), new ConfigViewModel(ctx, async, log),
                 new SessionViewModel(ctx, async, log), new GatewayViewModel(ctx, async, log), new AgentsViewModel(ctx, async, log),
-                new SkillsViewModel(ctx, async, log), Languages.inHome(ctx.platform().home()));
+                new SkillsViewModel(ctx, async, log), new HostGitViewModel(ctx, async, log), Languages.inHome(ctx.platform().home()));
     }
 
     public Messages messages() {

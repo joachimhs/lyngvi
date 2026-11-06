@@ -37,6 +37,8 @@ public final class Icon extends StackPane {
             Map.entry("play", Spec.fill("M7 4.5v15a1 1 0 0 0 1.5.87l13-7.5a1 1 0 0 0 0-1.74l-13-7.5A1 1 0 0 0 7 4.5Z")),
             Map.entry("chevron-down", Spec.stroke("m6 9 6 6 6-6")),
             Map.entry("arrow-down", Spec.stroke("M12 5v14", "m19 12-7 7-7-7")),
+            // The gate between the two sides of a delivery: the strip above the composer reads left to right.
+            Map.entry("arrow-right", Spec.stroke("M5 12h14", "m12 5 7 7-7 7")),
             Map.entry("arrow-up-circle", Spec.stroke("M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z", "m16 12-4-4-4 4", "M12 16V8")),
             Map.entry("paperclip", Spec.stroke("m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48")),
             Map.entry("more", Spec.fill("M5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3Z", "M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3Z",

@@ -49,7 +49,7 @@ class ArchitectureTest {
         try (Stream<Path> s = Files.walk(SRC.resolve("no/syntakserror/lyngvi/gui/view"))) {
             for (Path p : s.filter(f -> f.toString().endsWith(".java")).toList()) {
                 String src = Files.readString(p);
-                if (Pattern.compile("\\.(sessionService|deliveryService|stackService|domainService|configService)\\(\\)").matcher(src).find()) {
+                if (Pattern.compile("\\.(sessionService|deliveryService|stackService|domainService|configService|hostGitService)\\(\\)").matcher(src).find()) {
                     violations.add(SRC.relativize(p).toString());
                 }
             }

@@ -46,7 +46,7 @@ import no.syntakserror.lyngvi.gui.viewmodel.SessionViewModel;
 /**
  * «Deliver changes»: baseline, the three buckets (apply / held / rejected with reason) beside the diff of the
  * selected file, held files that may be included, branch (with a suggestion), message, commit or stage, then apply
- * (spec §9.3, §5.6–5.8). The diff is the same view as «Git Diff», so the decision is made on the change itself and
+ * (spec §9.3, §5.6–5.8). The diff is the same view as «Changes in the sandbox», so the decision is made on the change itself and
  * not on a line count.
  */
 public final class DeliverDialog extends Dialog<ApplyResult> {

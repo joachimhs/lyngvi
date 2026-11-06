@@ -120,6 +120,17 @@
         <graphic><Icon fx:value="server"/></graphic>
         <tooltip><Tooltip text="%gui.nav.gateway"/></tooltip>
       </ToggleButton>
+      <!--
+        The far side of a delivery, and the last of the sandbox items for a reason: read top to bottom, the rail
+        now goes from what the sandbox is, through what it may reach and who answers, to what came out of it and
+        onto this machine. It is the one page about the user's own clones rather than about the sandbox, so its
+        chrome and its words are deliberately different (stage-host, «on your machine»).
+      -->
+      <ToggleButton fx:id="navHost" text="%gui.nav.short.host" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.host">
+        <graphic><Icon fx:value="branch"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.host"/></tooltip>
+      </ToggleButton>
       <Separator styleClass="rail-divider" maxWidth="26">
         <VBox.margin><Insets top="7" bottom="7"/></VBox.margin>
       </Separator>
@@ -521,6 +532,10 @@
               </BorderPane>
             </SplitPane>
           </VBox>
+        </Tab>
+        <!-- «On your machine»: the page itself is HostPane, built in code and put in here by the controller. -->
+        <Tab fx:id="hostTab" text="%gui.nav.host">
+          <fx:include fx:id="host" source="host.fxml"/>
         </Tab>
         <Tab fx:id="gatewayTab" text="%gui.nav.gateway">
           <VBox spacing="10" styleClass="page">

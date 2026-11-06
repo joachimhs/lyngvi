@@ -56,12 +56,20 @@ usage. Drag across messages or shift-click to select them, then copy with
 
 Add attachments with the attach button, drag files into the composer, or paste
 from the clipboard with ⌘/Ctrl+V. Pasted images are saved as PNG files and sent
-with the message. The status strip above the composer shows which changes are
-waiting to be applied and which files require explicit approval.
+with the message.
 
-| Deliver changes | Git Diff |
+The strip above the composer is the delivery, read left to right: **In the
+sandbox** counts what the agent has changed and opens the file-by-file diff,
+the arrow between the two boxes holds “Deliver changes”, and **On your machine**
+shows the branch this conversation delivered to, how many of its commits are
+still only on your machine, and “Push…”. The two boxes are styled apart on
+purpose — the sandbox side carries the accent, your own machine a plain border —
+so which of the two places you are looking at is never a question. “Export ZIP”
+sits outside the pipeline, because that is exactly what it is: the way round it.
+
+| Deliver changes | Changes in the sandbox |
 | --- | --- |
-| <img src="landingpage/static/screens/deliver.webp" alt="The Deliver changes dialog: lists for applied, held back and rejected files, the diff of src/auth.ts, a branch field and a commit message"> | <img src="landingpage/static/screens/diff.webp" alt="The Git Diff window with the changed files on the left and the hunks of the selected file on the right"> |
+| <img src="landingpage/static/screens/deliver.webp" alt="The Deliver changes dialog: lists for applied, held back and rejected files, the diff of src/auth.ts, a branch field and a commit message"> | <img src="landingpage/static/screens/diff.webp" alt="The changes-in-the-sandbox window with the changed files on the left and the hunks of the selected file on the right"> |
 | Lyngvi checks the patch on your machine and groups files into those ready to apply, those requiring explicit approval, and rejected paths. The executable in this example is included only if you select it. Choose a working branch and enter a commit message to apply the approved changes. Protected branches are refused. | Select a changed file on the left to view it on the right. Compare against the session start or any previous delivery. “Whole file” displays the complete file with changes highlighted. |
 
 | Traffic | New sandbox |
@@ -69,19 +77,30 @@ waiting to be applied and which files require explicit approval.
 | <img src="landingpage/static/screens/traffic.webp" alt="The Traffic screen: a table of denied hosts with status and count, and the allowlist with its source column"> | <img src="landingpage/static/screens/wizard.webp" alt="The New sandbox wizard: six steps in a rail on the left, and the fields for the sandbox folder, an optional profile pack and the repositories it may copy"> |
 | See every host the proxy has denied and the number of connection attempts. The allowlist shows where each entry comes from: the profile, the agent or your own additions. New permissions take effect without restarting the proxy. | “New sandbox…” guides you through setup: choose a folder and repositories (`init` and `rebuild-config`), build the base image (`build`, with output shown in the dialog), start the shared services (`up`), check the setup (`doctor`) and log in to an agent. Checks and login can be skipped and completed later. |
 
-Both “Git Diff” and “Deliver changes” let you choose a baseline: the session start
+Both “Changes in the sandbox” and “Deliver changes” let you choose a baseline: the session start
 or any previous delivery in the conversation. Deliveries are listed by time and
 branch, with the latest selected by default. Both views use the same review and
 apply workflow as `session review` and `session apply`. Held files must be selected
 explicitly; rejected files are never applied.
 
-The sidebar groups Sandbox, Traffic, Agents, Skills and Gateway; Agentic coding
+“On your machine” has two tabs. **Changes** is the working tree of the selected
+repository: every changed file with a tick for the next commit, the diff of the
+selected one beside it, a summary and description, and a button that names where
+the commit goes — “Commit 3 files to agent/fix-login”. It is how a delivery made
+with `--mode stage` gets finished, and how your own edits get committed without
+leaving the app. Committing onto a branch the sandbox protects is allowed but
+asks first: a delivery is never applied to such a branch, so putting the agent's
+work there by hand should be a decision. **History** is the branch's commits,
+with the ones a delivery made marked as such and the ones that have not been
+pushed. “Push branch…” sits below both.
+
+The sidebar groups Sandbox, Traffic, Agents, Skills, Gateway and On your machine; Agentic coding
 and Ask the agent; and Repositories, Domains, Profile and Toolchain. The app also
 has a console and a separate files window (⌘/Ctrl+B) that displays the selected
 session's working copy alongside the main window. The files window remembers its
 size and position.
 
-Next to “Git Diff” and “Deliver changes”, “Export ZIP” saves the entire session as
+Next to “Changes in the sandbox” and “Deliver changes”, “Export ZIP” saves the entire session as
 one archive when the normal delivery workflow cannot be completed. It remains
 available even when a review finds no changes.
 
@@ -99,9 +118,14 @@ Install it from a release (below — the CLI ships inside it), or run it from a 
 checkout:
 
 ```sh
-mvn -q install -DskipTests            # once, so the modules are in the local repository
-mvn -pl lyngvi-gui javafx:run         # opens the window; picks $LYNGVI_HOME or the last sandbox
+mvn -q install -DskipTests && mvn -pl lyngvi-gui javafx:run    # picks $LYNGVI_HOME or the last sandbox
 ```
+
+`javafx:run` resolves `lyngvi-core` from the local repository, not from the
+source tree, so the `install` has to be re-run after **every** change in the
+core — the two commands belong together. Skip it and the window fails to open
+against the older core: a `LoadException` for a message key it does not have,
+or a `NoClassDefFoundError` for a class it does not have.
 
 Build the GUI app on macOS: 
 
@@ -195,6 +219,9 @@ another sandbox.
 ./setup.sh status
 ./setup.sh doctor                 # exit 1 when any check fails
 ./setup.sh repo list | add <path> [--name <name>] [--history none|shallow|full] | remove <name|path>
+./setup.sh repo status [<name>] [--fetch]      # on your machine: branch, remote, what is not pushed
+./setup.sh repo log <name> [--branch <b>] [--limit <n>]
+./setup.sh repo push <name> --branch <b> [--remote <r>] [--no-set-upstream] [--dry-run] [--force-with-lease]
 ./setup.sh domain list | add <domain> [--note <text>] | remove <domain> | reload | blocked [--follow]
 ./setup.sh resources show | set [--preset <id>] [--mem 8g] [--memswap 12g] [--cpus 4.0] [--pids 2048] | presets | machine
 ./setup.sh profile show
@@ -235,6 +262,24 @@ to `main`.
 
 Held files, such as executables, symlinks and binaries, are included only when
 named with `--include`. Rejected paths are never applied.
+
+### In the sandbox, and on your machine
+
+Two different places, and Lyngvi keeps them apart in what it says as well as in
+what it does. **In the sandbox** is the agent's working copy: a fresh `.git` with
+no remotes, compared against the session start or a previous delivery, which is
+what `session diff|review` and “Changes in the sandbox” in the app show. **On your
+machine** is your own clone, with your branches, your remotes and your credentials,
+which is where a delivery lands — `repo status` and the “On your machine” page
+report it: the branch, how far it is from `origin/<default>`, and which commits are
+not pushed yet. Commits a delivery made are marked, so you can tell the agent's work
+from your own on a shared branch.
+
+`repo push` is the only command that sends anything off your machine, and it is
+separate from `session apply` on purpose: a delivery can be undone in your own
+clone, a push cannot. It refuses protected branches and the remote's default
+branch, and it runs as you, with your own git credentials — which the sandbox
+never sees.
 
 ### Agents and login
 
@@ -398,7 +443,7 @@ agent's `output/` directory.
 
 If a patch cannot be applied, the host repository has diverged too far, or the
 changes do not fit the patch workflow, export the entire session with
-`setup.sh session export <id>` or “Export ZIP” next to Git Diff in the conversation.
+`setup.sh session export <id>` or “Export ZIP” in the conversation strip.
 
 The archive contains every working copy with its Git history, plus the agent's
 `output/` directory. Export does not modify the session or apply changes to your

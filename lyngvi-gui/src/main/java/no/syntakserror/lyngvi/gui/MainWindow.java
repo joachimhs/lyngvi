@@ -16,6 +16,7 @@ import no.syntakserror.lyngvi.core.i18n.Messages;
 import no.syntakserror.lyngvi.core.runtime.ProcessRunner;
 import no.syntakserror.lyngvi.core.version.Version;
 import no.syntakserror.lyngvi.gui.view.ChatController;
+import no.syntakserror.lyngvi.gui.view.HostController;
 import no.syntakserror.lyngvi.gui.view.Dialogs;
 import no.syntakserror.lyngvi.gui.view.Theme;
 import no.syntakserror.lyngvi.gui.viewmodel.AppLog;
@@ -132,6 +133,7 @@ public final class MainWindow {
         loader.setControllerFactory(type -> {
             if (type == MainController.class) return new MainController(services, stage);
             if (type == ChatController.class) return new ChatController(services, stage);
+            if (type == HostController.class) return new HostController(services, stage);
             try {
                 return type.getDeclaredConstructor().newInstance();
             } catch (ReflectiveOperationException e) {

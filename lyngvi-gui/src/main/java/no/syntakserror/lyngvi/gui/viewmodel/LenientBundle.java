@@ -35,9 +35,21 @@ public final class LenientBundle extends ResourceBundle {
         return Collections.enumeration(delegate.keySet());
     }
 
+    /**
+     * True for every key, so that FXML's {@code %key} lookups are lenient as well.
+     *
+     * <p>{@code FXMLLoader} asks {@code containsKey} before it asks for the value, and turns a {@code false}
+     * into a {@link javafx.fxml.LoadException} that fails the whole document — so delegating here meant one
+     * missing string stopped the window from opening at all, which is the very thing this class exists to
+     * prevent. It happens for real: a GUI built against a newer core than the jar it runs with (a
+     * {@code mvn install} that was not run at the root) died on the first {@code %key} the old bundle lacked.
+     * The value still comes from {@link #handleGetObject}, so the screen shows {@code !key!} and the log says
+     * what to rebuild. {@link #keySet()} and {@link #getKeys()} are left honest: callers that enumerate the
+     * bundle want what is really in it.
+     */
     @Override
     public boolean containsKey(String key) {
-        return delegate.containsKey(key);
+        return true;
     }
 
     @Override

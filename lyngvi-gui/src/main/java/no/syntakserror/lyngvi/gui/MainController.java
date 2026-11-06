@@ -70,6 +70,7 @@ import no.syntakserror.lyngvi.gui.view.ConsoleView;
 import no.syntakserror.lyngvi.gui.view.Dialogs;
 import no.syntakserror.lyngvi.gui.view.FilesController;
 import no.syntakserror.lyngvi.gui.view.GatewayPane;
+import no.syntakserror.lyngvi.gui.view.HostController;
 import no.syntakserror.lyngvi.gui.view.CodeView;
 import no.syntakserror.lyngvi.gui.view.Icon;
 import no.syntakserror.lyngvi.gui.view.Languages;
@@ -100,6 +101,7 @@ public final class MainController {
     private final ResourceBundle b;
     private final Messages m;
     private Dialogs dialogs;
+
     private ConsoleView console;
     private Timeline containerPoll;
     /** Built with the window, shown when «Files» is pressed; the pane itself is unchanged by living there. */
@@ -134,6 +136,7 @@ public final class MainController {
     @FXML private ToggleButton navGateway;
     @FXML private ToggleButton navAgents;
     @FXML private ToggleButton navSkills;
+    @FXML private ToggleButton navHost;
     @FXML private ToggleButton navSyntax;
     // content
     @FXML private SplitPane contentSplit;
@@ -146,7 +149,9 @@ public final class MainController {
     @FXML private Tab gatewayTab;
     @FXML private Tab agentsTab;
     @FXML private Tab skillsTab;
+    @FXML private Tab hostTab;
     @FXML private Tab syntaxTab;
+    @FXML private HostController hostController;
     @FXML private ChatController chatController;
     @FXML private ChatController askController;
     @FXML private VBox consoleHolder;
@@ -293,6 +298,7 @@ public final class MainController {
         onlyImportantCheck.selectedProperty().addListener((o, a, v) -> console.setOnlyImportant(v));
         setupErrorHandlers();
         setupNavRail();
+
         setupTables();
         setupSkills();
         setupSyntax();
@@ -316,13 +322,14 @@ public final class MainController {
         s.gateway().setErrorHandler(handler);
         s.agents().setErrorHandler(handler);
         s.skills().setErrorHandler(handler);
+        s.hostGit().setErrorHandler(handler);
     }
 
     private void setupNavRail() {
         ToggleGroup group = new ToggleGroup();
         Map<ToggleButton, Tab> map = Map.of(navSandbox, sandboxTab, navEgress, egressTab, navChat, chatTab, navAsk, askTab,
                 navSetup, setupTab, navGateway, gatewayTab, navAgents, agentsTab, navSkills, skillsTab,
-                navSyntax, syntaxTab);
+                navHost, hostTab, navSyntax, syntaxTab);
         map.forEach((btn, tab) -> {
             btn.setToggleGroup(group);
             btn.selectedProperty().addListener((o, a, v) -> { if (v) mainTabs.getSelectionModel().select(tab); });
@@ -335,6 +342,8 @@ public final class MainController {
             if (tab == gatewayTab) s.gateway().refresh();
             if (tab == sandboxTab) s.stack().refresh();
             if (tab == skillsTab) s.skills().refresh();
+            // Read without fetching: opening a page must not reach the network. «Fetch» on the page does that.
+            if (tab == hostTab) s.hostGit().refresh(false);
             if (tab == syntaxTab) refreshLanguages();
         });
         navChat.setSelected(true);
@@ -364,6 +373,13 @@ public final class MainController {
         navChatErrorBadge.setManaged(a.unreadErrors() > 0);
         // the rail label is one short word, so the tooltip names the page before it reports the activity
         navChat.setTooltip(new Tooltip(m.get("gui.nav.chat") + " — " + a.tooltip(m)));
+    }
+
+    /** Opens «On your machine», on one repository when the caller knows which one matters. */
+    public void showHost(java.util.Optional<String> repo) {
+        navHost.setSelected(true);
+        s.hostGit().refresh(false);
+        repo.ifPresent(hostController::select);
     }
 
     private void setupTables() {
@@ -965,6 +981,9 @@ public final class MainController {
     private void setupChat() {
         chatController.setFilesController(filesController);
         chatController.setOnConversation(this::showFiles);
+        // «Show…» on the right-hand side of the strip: the same page the rail opens, on the conversation's
+        // repository — one implementation of «on your machine», two ways in.
+        chatController.setOnShowHost(this::showHost);
         askController.setEphemeral(true);
     }
 
@@ -1003,10 +1022,13 @@ public final class MainController {
         filesController.clearSession();
         // The skills on screen are the ones of the sandbox this window is leaving; the new one brings its own.
         s.skills().clear();
+        // Likewise the repositories: they are the leaving sandbox's clones, and showing them under the next
+        // sandbox's name would be a lie about where a delivery would land.
+        s.hostGit().clear();
         clearSkillEditor();
         // Every page here belongs to a sandbox — except the syntax colours, which are the user's own and the same
         // in every sandbox, so that one stays open when none is.
-        for (Tab t : List.of(sandboxTab, egressTab, chatTab, askTab, setupTab, gatewayTab, agentsTab, skillsTab)) t.setDisable(!open);
+        for (Tab t : List.of(sandboxTab, egressTab, chatTab, askTab, setupTab, gatewayTab, agentsTab, skillsTab, hostTab)) t.setDisable(!open);
         if (!open) return;
         s.settings().setSandboxDir(dir.orElseThrow());
         s.settings().addRecentSandbox(dir.orElseThrow());

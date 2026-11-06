@@ -3,6 +3,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Hyperlink?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.ProgressIndicator?>
@@ -89,28 +90,62 @@
         </StackPane>
       </StackPane>
       <!--
-        What is waiting for delivery, right above the composer: the button used to sit in the header without saying
-        what it would deliver. Hidden for conversations without repositories, and in ephemeral mode.
+        The delivery, read left to right: what the agent changed in the sandbox, the gate, and what has landed on
+        the user's own machine. The strip used to be one row of counters with three buttons, and nothing on the
+        screen said that «Git Diff» and the host repository were two different places — so the shape says it now.
+        The two boxes are styled apart on purpose (stage-sandbox carries the accent, stage-host a plain border),
+        the arrow between them holds the only control that moves anything across, and «Export ZIP» sits outside
+        the pipeline because that is exactly what it is: the way round it.
+        Hidden for conversations without repositories, and in ephemeral mode.
       -->
-      <HBox fx:id="changesStrip" spacing="10" alignment="CENTER_LEFT" styleClass="changes-strip" visible="false" managed="false">
-        <padding><Insets top="6" right="12" bottom="6" left="14"/></padding>
-        <Icon fx:value="upload"/>
-        <Label fx:id="changesLabel" text="" styleClass="changes-label"/>
-        <Region HBox.hgrow="ALWAYS"/>
+      <HBox fx:id="changesStrip" spacing="8" alignment="CENTER_LEFT" styleClass="changes-strip" visible="false" managed="false">
+        <padding><Insets top="6" right="12" bottom="6" left="12"/></padding>
+        <VBox spacing="2" styleClass="stage,stage-sandbox" HBox.hgrow="ALWAYS">
+          <padding><Insets top="4" right="8" bottom="4" left="8"/></padding>
+          <Label text="%gui.chat.stage.sandbox" styleClass="stage-caption"/>
+          <HBox spacing="8" alignment="CENTER_LEFT">
+            <Icon fx:value="box"/>
+            <Label fx:id="changesLabel" text="" styleClass="changes-label" HBox.hgrow="ALWAYS"/>
+            <Button fx:id="showDiffButton" text="%gui.chat.diff" onAction="#onShowDiff" minWidth="-Infinity">
+              <graphic><Icon fx:value="diff"/></graphic>
+              <tooltip><Tooltip text="%gui.chat.diff.tooltip"/></tooltip>
+            </Button>
+          </HBox>
+        </VBox>
+        <VBox spacing="2" alignment="CENTER" styleClass="stage-gate">
+          <Icon fx:value="arrow-right"/>
+          <Button fx:id="deliverButton" text="%gui.chat.deliver" onAction="#onDeliver" styleClass="primary" minWidth="-Infinity">
+            <graphic><Icon fx:value="upload"/></graphic>
+            <tooltip><Tooltip text="%gui.chat.deliver.tooltip"/></tooltip>
+          </Button>
+        </VBox>
+        <VBox spacing="2" styleClass="stage,stage-host" HBox.hgrow="ALWAYS">
+          <padding><Insets top="4" right="8" bottom="4" left="8"/></padding>
+          <Label text="%gui.chat.stage.host" styleClass="stage-caption"/>
+          <HBox spacing="8" alignment="CENTER_LEFT">
+            <Icon fx:value="branch"/>
+            <!--
+              The state is the link: a fifth button would not fit beside the counts at the window's own default
+              width, and the thing the user wants to open is the thing they are reading.
+            -->
+            <Hyperlink fx:id="hostLabel" text="" onAction="#onShowHost" styleClass="changes-label,host-link" HBox.hgrow="ALWAYS">
+              <tooltip><Tooltip text="%gui.chat.host.open.tooltip"/></tooltip>
+            </Hyperlink>
+            <!-- The one control here that puts something outside this machine, so it always asks first. -->
+            <Button fx:id="pushButton" text="%gui.chat.host.push" onAction="#onPush" minWidth="-Infinity">
+              <graphic><Icon fx:value="arrow-up-circle"/></graphic>
+              <tooltip><Tooltip text="%gui.chat.host.push.tooltip"/></tooltip>
+            </Button>
+          </HBox>
+        </VBox>
         <!--
           The way out that depends on nothing else (spec §5.9): never disabled by what a review found, because
-          a review that finds nothing — or fails — is one of the reasons to reach for it.
+          a review that finds nothing — or fails — is one of the reasons to reach for it. Outside the two boxes,
+          because it bypasses the delivery rather than being a step in it.
         -->
-        <Button fx:id="exportButton" text="%gui.chat.export" onAction="#onExportZip">
+        <Button fx:id="exportButton" text="%gui.chat.export" onAction="#onExportZip" minWidth="-Infinity">
           <graphic><Icon fx:value="package"/></graphic>
           <tooltip><Tooltip text="%gui.chat.export.tooltip"/></tooltip>
-        </Button>
-        <Button fx:id="showDiffButton" text="%gui.chat.diff" onAction="#onShowDiff">
-          <graphic><Icon fx:value="diff"/></graphic>
-        </Button>
-        <Button fx:id="deliverButton" text="%gui.chat.deliver" onAction="#onDeliver" styleClass="primary">
-          <graphic><Icon fx:value="upload"/></graphic>
-          <tooltip><Tooltip text="%gui.chat.deliver.tooltip"/></tooltip>
         </Button>
       </HBox>
       <VBox fx:id="composerBox" spacing="8" styleClass="composer">

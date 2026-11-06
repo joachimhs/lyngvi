@@ -94,6 +94,11 @@ public final class ChatController {
     private Conversation current;
     /** The owner of the window, told when a conversation comes on screen or goes: see {@link #setCurrent}. */
     private Consumer<Boolean> onConversation = open -> {};
+    /** Opens «On your machine», optionally on one repository; set by the main controller. */
+    private Consumer<Optional<String>> showHost = repo -> {};
+    /** What this conversation's deliveries look like on the user's machine, and the commits behind the counts. */
+    private HostState hostState = HostState.NONE;
+    private Map<String, List<no.syntakserror.lyngvi.core.contract.HostCommit>> hostCommits = Map.of();
     private final Drafts drafts = new Drafts();
     private final List<Path> attachments = new ArrayList<>();
     /**
@@ -154,6 +159,8 @@ public final class ChatController {
     @FXML private Button exportButton;
     @FXML private Button showDiffButton;
     @FXML private Button deliverButton;
+    @FXML private javafx.scene.control.Hyperlink hostLabel;
+    @FXML private Button pushButton;
     @FXML private Label contextLabel;
     @FXML private Label costLabel;
 
@@ -332,6 +339,10 @@ public final class ChatController {
     }
 
     /** Told whether the chat has a conversation on screen, every time that changes. */
+    public void setOnShowHost(Consumer<Optional<String>> listener) {
+        this.showHost = listener;
+    }
+
     public void setOnConversation(Consumer<Boolean> listener) {
         this.onConversation = listener;
         listener.accept(current != null && !ephemeral);
@@ -427,6 +438,9 @@ public final class ChatController {
         showChangesStrip(false);
         showDiffButton.setDisable(true);
         deliverButton.setDisable(true);
+        hostState = HostState.NONE;
+        hostCommits = Map.of();
+        renderHostState();
         setRunning(false);
         rebuildRows();
     }
@@ -580,6 +594,7 @@ public final class ChatController {
             selectOpenConversation();
             renderTranscript(c);
             refreshPendingChanges();
+            refreshHostState();
             loadModels(c, keepModel);
             restoreDraft(c.id());
             Optional<LiveTurn> turn = s.sessions().liveTurn(c.id());
@@ -1138,6 +1153,7 @@ public final class ChatController {
         showDiffButton.setDisable(pending.isEmpty());
         if (pending.isEmpty()) {
             changesLabel.setText(b.getString("gui.chat.changes.none"));
+            changesLabel.setTooltip(new Tooltip(b.getString("gui.chat.changes.none")));
             return;
         }
         String text = m.get("gui.chat.changes", pending.files(), pending.additions(), pending.deletions());
@@ -1145,10 +1161,100 @@ public final class ChatController {
         // Only said when the counts are not the usual «since the last delivery», so the number is never ambiguous.
         if (from.isPresent()) text += "  ·  " + b.getString("gui.chat.changes.fromstart");
         changesLabel.setText(text);
+        changesLabel.setTooltip(new Tooltip(text));
     }
 
     @FXML private void onShowDiff() {
         if (current != null) new DiffWindow(stage, b, s.sessions(), current, s.settings().theme(), pendingFrom).show();
+    }
+
+    // ---- on your machine ----
+
+    /**
+     * The right-hand side of the strip: where this conversation's deliveries have landed, and what of that has
+     * left the machine.
+     *
+     * <p>Read from the branch the last delivery went to, not from whatever the repository has checked out: the
+     * user switches branch for their own reasons, and the answer to «is my delivery pushed» must not change
+     * when they do. Only commits this conversation delivered are counted — a shared branch carries other
+     * people's work too, and claiming it would make the strip report work this conversation never produced.
+     */
+    private void refreshHostState() {
+        hostState = HostState.NONE;
+        hostCommits = Map.of();
+        renderHostState();
+        if (ephemeral || current == null || current.repos().isEmpty() || current.deliveries().isEmpty()) return;
+        String id = current.id();
+        String branch = current.deliveries().getLast().branch();
+        s.hostGit().commitsOn(current.repos(), branch, perRepo -> {
+            if (current == null || !current.id().equals(id)) return;
+            hostCommits = perRepo;
+            hostState = HostState.of(branch, perRepo, id);
+            renderHostState();
+        });
+    }
+
+    private void renderHostState() {
+        if (hostLabel == null) return;
+        if (hostState.isEmpty()) {
+            hostLabel.setText(b.getString("gui.chat.host.none"));
+            pushButton.setDisable(true);
+            return;
+        }
+        String text = hostState.unpushed() > 0
+                ? m.get("gui.chat.host.state", hostState.branch(), hostState.delivered(), hostState.unpushed())
+                : m.get("gui.chat.host.allpushed", hostState.branch(), hostState.delivered());
+        if (hostState.repos() > 1) text += "  ·  " + m.get("gui.chat.host.repos", hostState.repos());
+        hostLabel.setText(text);
+        // Both boxes share one row, so at a narrow window the counts are what gets shortened. The tooltip
+        // carries the whole of it, with what the link does underneath.
+        hostLabel.setTooltip(new Tooltip(text + "\n" + b.getString("gui.chat.host.open.tooltip")));
+        pushButton.setDisable(!hostState.canPush());
+    }
+
+    @FXML private void onShowHost() {
+        showHost.accept(current == null || current.repos().isEmpty()
+                ? Optional.empty() : Optional.of(current.repos().getFirst()));
+    }
+
+    /**
+     * «Push…»: sends this conversation's delivery branch to its remote. It asks first, every time, and the
+     * answer is never remembered — this is the one step in the product that cannot be undone from inside
+     * Lyngvi, and the distance from «the agent wrote this» to «it is on origin» should not be one click.
+     */
+    @FXML private void onPush() {
+        if (current == null || !hostState.canPush()) return;
+        String branch = hostState.branch();
+        List<String> repos = HostState.reposToPush(hostCommits, current.id());
+        if (repos.isEmpty()) return;
+        if (!dialogs.confirm(m.get("gui.chat.host.push.title", branch),
+                m.get("gui.chat.host.push.text", hostState.unpushed(), branch, String.join(", ", repos)),
+                b.getString("gui.chat.host.push.ok"))) {
+            return;
+        }
+        pushButton.setDisable(true);
+        pushNext(new java.util.ArrayDeque<>(repos), branch, new ArrayList<>());
+    }
+
+    /** One repository at a time, so a failure names the one it happened in and says what did get through. */
+    private void pushNext(java.util.Deque<String> remaining, String branch, List<String> done) {
+        if (remaining.isEmpty()) {
+            // Refresh before the modal, so the strip behind it does not go on saying «not pushed».
+            refreshHostState();
+            dialogs.info(b.getString("gui.chat.host.push.done.title"), String.join("\n", done));
+            return;
+        }
+        String repo = remaining.poll();
+        s.hostGit().push(no.syntakserror.lyngvi.core.api.PushOptions.of(repo, branch),
+                r -> {
+                    done.add(repo + ": " + m.get("gui.chat.host.push.done", r.commits(), r.remoteRef()));
+                    pushNext(remaining, branch, done);
+                },
+                t -> {
+                    if (!done.isEmpty()) dialogs.info(b.getString("gui.chat.host.push.done.title"), String.join("\n", done));
+                    dialogs.error(Errors.map(t, m));
+                    refreshHostState();
+                });
     }
 
     /**

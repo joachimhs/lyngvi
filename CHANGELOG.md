@@ -44,6 +44,63 @@ Nothing in a sandbox has to be rebuilt or re-initialised, and no session is lost
 5. **Then `setup.sh clean`** to see what has accumulated, and `--yes` to reclaim it.
 
 ### Added
+- **«On your machine»: the far side of a delivery, and a push that never carries a credential into the sandbox.**
+  Lyngvi could create a branch and commit on the host, but then stopped knowing anything: no log, no status, no
+  way to see that a branch had three commits and none of them pushed. `repo status [<name>] [--fetch]` now reports
+  each registered repository as it stands on the user's own machine — branch, remote and its URL, how far the
+  branch is from its upstream and from the remote's default branch, the working tree, when it last fetched, and
+  the commits with the ones a delivery made marked as such. That last part is exact rather than guessed: every
+  `apply` already records the commit it made, so the view matches commit SHAs against the conversations' delivery
+  records and can tell the agent's work from the user's own on a shared branch. `repo log <name>` is the same
+  commit list on its own, and `repo push <name> --branch <b>` sends one branch to its remote.
+  Everything is read-only unless asked otherwise: a status call runs no command that writes a ref, an index or a
+  working tree, and `--fetch` only ever updates remote-tracking refs.
+  The push is deliberately *not* part of `apply`. A delivery lands in the user's own clone and can be undone
+  there; a push cannot, so it is a separate command with its own confirmation, and `--force-with-lease` needs
+  `--yes` on top of being asked for. It refuses a protected branch, the remote's default branch whether the
+  profile lists it or not, and a repository with files left in a conflict — and the refspec is built from the
+  validated branch name inside `HostGit`, so no caller can express `HEAD:main` and walk past that check. Plain
+  `--force` does not exist in the API.
+  This runs on the host, as the user, with the user's own `~/.gitconfig`, credential helper and keys — none of
+  which the sandbox can see. Nothing new crosses the boundary: the container still hands over one patch, which
+  still goes through the three buckets before it touches anything. It is also what makes the accepted limitation
+  in spec §6.6 avoidable, since there is no longer any reason to keep a git token inside a sandbox at all.
+  Every git command that can reach the network or a key ring runs with the interactive prompts closed off
+  (`GIT_TERMINAL_PROMPT=0`, no askpass, `ssh -o BatchMode=yes`), so a fetch that needs credentials fails and says
+  so instead of hanging a window on an invisible passphrase prompt. Credential helpers and ssh-agent still work.
+  `doctor` has a new warning, `git-credentials`: a git forge in the allowlist together with a token in
+  `state/agents/<id>/env` means the agent can push past the review — which there is no longer any reason to
+  accept, and the hint says so.
+- **The app says which of the two places you are looking at.** There are two git repositories in a delivery —
+  the agent's working copy in the sandbox and your own clone — and until now the app had one view of the first,
+  called «Git Diff», and nothing at all of the second. One name that was true of both is the one thing that
+  makes this product confusing, so the shape of the screen now carries the distinction. The strip above the
+  composer is the delivery read left to right: a box captioned **In the sandbox** with the counts and the diff,
+  an arrow holding «Deliver changes», and a box captioned **On your machine** with the branch this conversation
+  delivered to, how many of its commits are still only on this machine, «Show…» and «Push…». The two boxes are
+  styled apart deliberately — the sandbox side carries the accent used by every other sandbox view, your own
+  machine a plain surface and border — and «Export ZIP» now sits outside the pipeline, which is exactly what it
+  is. A new rail item, «On your machine», is the same data per sandbox: repository, branch, remote, divergence
+  from the upstream and from the remote's default branch, working tree, last fetch, and the commits with the
+  ones a delivery made marked as such. «Git Diff» is renamed «Changes in the sandbox»; a `VocabularyTest` keeps
+  the two sides from drifting back into one name.
+  Above both tabs is one context bar — repository, path, branch, remote and how far the branch is from each —
+  grouped by hairlines instead of by captions. It replaced six caption/value rows that between them said no
+  more than this one line does, on a page whose point is the list of changed files underneath; the working-tree
+  counts went with them, since «1 changed, 1 staged, 1 untracked» was the Changes tab repeating itself. The
+  path is the only thing in the bar allowed to shrink when the window is narrow, because a branch name cut to
+  «agent/se…» is the one fact here nobody can afford to guess at.
+  «On your machine» has a **Changes** tab beside **History**: every file in the working tree that differs from
+  `HEAD`, each with a tick for the next commit, the diff of the selected one beside it, a summary and a
+  description, and a button that says where the commit goes — «Commit 3 files to agent/fix-login». A delivery
+  made with `--mode stage` leaves its files in the index and nothing else finished that job, so the app does
+  now; the user's own edits go the same way. Committing onto a branch the sandbox protects is allowed — it is
+  the user's own working tree and their own git — but it asks first, because a delivery is never applied to
+  such a branch and putting the agent's work there by hand should be a decision rather than a click.
+  Pushing from the app asks every time, naming the remote, the ref and the number of commits, and ends with
+  «This leaves your machine». It is never a tick box on another dialog and never a remembered choice: a delivery
+  can be undone in your own clone, a push cannot, and the distance from «the agent wrote this» to «it is on
+  origin» should not be one click.
 - **Syntax colours in the files pane, and a language is a text file anyone can add.** A source file in the files
   pane opens coloured instead of as flat text, with «Raw» a click away — the same two-button toggle markdown has,
   and the choice is remembered. The rules are data, not code: one `.syntax` file per language, naming the comment

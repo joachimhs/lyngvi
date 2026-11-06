@@ -1,14 +1,18 @@
 package no.syntakserror.lyngvi.core.doctor;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import no.syntakserror.lyngvi.core.api.Sandbox;
 import no.syntakserror.lyngvi.core.api.SandboxException;
+import no.syntakserror.lyngvi.core.ask.AgentDescriptor;
 import no.syntakserror.lyngvi.core.config.Paths;
 import no.syntakserror.lyngvi.core.config.ProfileLoader;
 import no.syntakserror.lyngvi.core.config.RepoEntry;
@@ -47,7 +51,48 @@ public final class HostChecks {
         for (RepoEntry repo : sandbox.config().repos()) {
             checks.add(repo(runner, paths.root(), repo));
         }
+        gitCredentialsInSandbox(sandbox).ifPresent(checks::add);
         return checks;
+    }
+
+    /** Forges an agent could push to directly if it had a token, and the words that give a token away. */
+    private static final List<String> FORGES = List.of("github.com", "gitlab.com", "bitbucket.org");
+    private static final Pattern TOKEN_LINE = Pattern.compile("(?m)^\\s*[A-Z0-9_]*(TOKEN|PAT)[A-Z0-9_]*\\s*=\\s*\\S");
+
+    /**
+     * Spec §6.6 (B6): an agent that holds a git token and may reach the forge can push on its own, outside the
+     * review the whole product is built around. That was an accepted limitation while a push could only come
+     * from inside the sandbox — it no longer is, because {@code repo push} pushes from this machine with the
+     * user's own credentials, which the container never sees. So when both halves of the risk are present,
+     * say so and name the way out.
+     */
+    private static Optional<Check> gitCredentialsInSandbox(Sandbox sandbox) {
+        List<String> allowed;
+        try {
+            allowed = sandbox.domainService().list().stream().map(d -> d.domain().toLowerCase(Locale.ROOT)).toList();
+        } catch (RuntimeException e) {
+            return Optional.empty();  // no rendered allowlist yet: nothing to say
+        }
+        List<String> forges = FORGES.stream()
+                .filter(f -> allowed.stream().anyMatch(a -> a.equals(f) || a.endsWith("." + f)))
+                .toList();
+        if (forges.isEmpty()) return Optional.empty();
+        List<String> agents = new ArrayList<>();
+        for (AgentDescriptor agent : AgentDescriptor.readAll(sandbox.paths().agents())) {
+            Path env = sandbox.paths().agentState(agent.id()).resolve("env");
+            if (!Files.isRegularFile(env)) continue;
+            try {
+                if (TOKEN_LINE.matcher(Files.readString(env)).find()) agents.add(agent.id());
+            } catch (IOException e) {
+                // unreadable credentials file: not this check's business
+            }
+        }
+        if (agents.isEmpty()) return Optional.empty();
+        return Optional.of(Check.warn("git-credentials",
+                String.join(", ", forges) + " is allowed and " + String.join(", ", agents)
+                        + " has a token: the agent can push from inside the sandbox, past the review",
+                "Deliveries are pushed from this machine with your own credentials ('setup.sh repo push'), "
+                        + "so remove the token from state/agents/<id>/env unless the agent itself needs it"));
     }
 
     private static Check podman(Runner runner, Path cwd) {

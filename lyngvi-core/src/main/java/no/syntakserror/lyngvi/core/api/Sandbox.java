@@ -152,6 +152,7 @@ public final class Sandbox {
     public SessionService sessionService() { return new SessionService(this); }
     public AgentService agentService() { return new AgentService(this); }
     public DeliveryService deliveryService() { return new DeliveryService(this); }
+    public HostGitService hostGitService() { return new HostGitService(this); }
     public GatewayService gatewayService() { return new GatewayService(this); }
     public SkillService skillService() { return new SkillService(this); }
 

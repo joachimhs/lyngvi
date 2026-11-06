@@ -730,6 +730,27 @@
 .changes-strip { -fx-background-color: -app-border, -app-accent-soft; -fx-background-insets: 0, 1 0 0 0; }
 .changes-label { -fx-font-size: 12.5px; -fx-text-fill: -app-text; }
 .changes-strip .icon-stroke { -fx-stroke: -app-accent; }
+/*
+ * The two sides of a delivery, in the strip and on their own pages. They must never look alike: the sandbox
+ * side carries the accent the rest of the sandbox views use, the machine side a plain surface with a border.
+ * That difference is the whole point — a user should never have to work out which of the two they are looking
+ * at — so the colours here are load-bearing, not decoration.
+ */
+.stage { -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 1; }
+.stage-caption { -fx-font-size: 10px; -fx-text-fill: -app-muted; }
+.stage-sandbox { -fx-background-color: -app-accent-soft; -fx-border-color: -app-accent; }
+.stage-sandbox .icon-stroke { -fx-stroke: -app-accent; }
+.stage-host { -fx-background-color: -app-surface; -fx-border-color: -app-border-strong; }
+.stage-host .icon-stroke { -fx-stroke: -app-text; }
+.stage-host .stage-caption { -fx-text-fill: -app-muted; }
+/* the gate: the only control that moves anything from one side to the other */
+.stage-gate { -fx-padding: 2 4 2 4; }
+.stage-gate .icon-stroke { -fx-stroke: -app-muted; }
+/* a note on the machine page: something the user has to deal with, not an error Lyngvi can fix */
+.host-note { -fx-font-size: 11.5px; -fx-text-fill: -app-muted; }
+/* As a whole page, the machine side is marked by an edge rather than boxed in: a border around a page reads
+   as a dialog, and this is a page. The surface colour still sets it apart from the accented sandbox pages. */
+.page.stage-host { -fx-border-width: 0 0 0 3; -fx-border-color: -app-border-strong; -fx-background-radius: 0; }
 .composer { -fx-background-color: -app-border, -app-canvas; -fx-background-insets: 0, 1 0 0 0; }
 .composer .text-area { -fx-font-size: 13px; }
 .busy-label { -fx-text-fill: -app-muted; -fx-font-size: 12px; }
@@ -1157,3 +1178,26 @@
     -fx-background-radius: 8, 7;
     -fx-padding: 1;
 }
+/* the machine side's state line is also the way into its page: a link, not a fifth button in a crowded row */
+.host-link { -fx-padding: 0; -fx-border-width: 0; -fx-text-fill: -app-text; }
+.host-link:hover { -fx-underline: true; }
+/*
+ * The context bar on «On your machine»: repository, branch, remote and divergence on one line, grouped by
+ * hairlines rather than by captions. Six label/value rows said no more than this does and took five times
+ * the height — on a page whose point is the list of changed files underneath.
+ */
+.host-bar { -fx-background-color: -app-surface; -fx-background-radius: 6; -fx-padding: 6 10 6 10; }
+.host-divider { -fx-background-color: -app-border-strong; }
+.host-path { -fx-text-fill: -app-muted; -fx-font-size: 11.5px; }
+.host-muted { -fx-text-fill: -app-muted; -fx-font-size: 12px; }
+.host-chip {
+    -fx-background-color: -app-canvas;
+    -fx-background-radius: 4;
+    -fx-border-color: -app-border-strong;
+    -fx-border-radius: 4;
+    -fx-padding: 1 7 1 7;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+/* the branch a delivery would never be applied to: said once, where the branch is named */
+.host-chip-warn { -fx-text-fill: -app-warning; -fx-border-color: -app-warning; -fx-font-weight: normal; }

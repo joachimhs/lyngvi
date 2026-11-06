@@ -275,4 +275,21 @@ class FoundationTest {
         assertThat(b.keySet()).contains("gui.chat.you");
         assertThat(b.getLocale()).isEqualTo(real.getLocale());
     }
+
+    /**
+     * The leniency has to cover FXML too. {@code FXMLLoader} resolves {@code %key} by asking
+     * {@code containsKey} first and failing the whole document when the answer is no, so a bundle that
+     * answered honestly there crashed the window on startup for one missing string — exactly the case this
+     * class is for, and one that happened: a GUI built against a newer core than the jar it ran with.
+     */
+    @Test
+    void lenientBundleAnswersFxmlsContainsKeySoOneMissingStringCannotStopTheWindow() {
+        LenientBundle b = new LenientBundle(Messages.forLanguage("en").bundle(), new AppLog());
+
+        assertThat(b.containsKey("gui.no.such.key")).isTrue();
+        assertThat(b.getString("gui.no.such.key")).isEqualTo("!gui.no.such.key!");
+        // What is really in the bundle is still reported honestly to anything that enumerates it.
+        assertThat(b.keySet()).doesNotContain("gui.no.such.key");
+        assertThat(java.util.Collections.list(b.getKeys())).doesNotContain("gui.no.such.key");
+    }
 }

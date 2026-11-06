@@ -28,7 +28,7 @@ import no.syntakserror.lyngvi.gui.viewmodel.SessionViewModel;
 import no.syntakserror.lyngvi.gui.viewmodel.Settings;
 
 /**
- * «Git Diff»: the session's changes since a baseline. The changed files are listed on the left; the selected one
+ * «Changes in the sandbox»: the session's changes since a baseline. The changed files are listed on the left; the selected one
  * is shown on the right, either as its diff alone or, with «Whole file» on, as the complete file with the changes
  * coloured in place. The baseline and repository pickers and the refresh button reload the diff.
  */

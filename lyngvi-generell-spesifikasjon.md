@@ -1157,9 +1157,84 @@ tilgjengelig.
 
 JSON: `{ok, path, bytes, files, roots: ["api", "output"], excluded: ["node_modules", …], partial: false}`.
 
-GUI-et har knappen «Eksporter ZIP» ved siden av «Git Diff» i endringsstripen
-(9.4). Den er aldri deaktivert av hva en gjennomgang fant — at gjennomgangen
+GUI-et har knappen «Eksporter ZIP» i endringsstripen (9.4), utenfor de to
+boksene. Den er aldri deaktivert av hva en gjennomgang fant — at gjennomgangen
 ikke finner noe, eller feiler, er en av grunnene til å bruke den.
+
+### 5.10 `repo status|log|push` — den andre siden av en leveranse
+
+Leveransen ender på hostens arbeidsgren, og fram til nå sluttet Lyngvi å vite
+noe der. `HostGitService` (`core.api`) leser tilstanden i brukerens egne kloner
+og kan sende én gren videre.
+
+**Lesemodellen** (`repo status [<navn>] [--fetch]`) gir per registrert repo:
+gren, remote og URL, divergens mot både upstream og remotens default-gren,
+arbeidskatalog (endret/staget/umerget/usporet), `FETCH_HEAD`-tidspunkt, stasher
+og de siste commitene. Hver commit bærer `pushed` — målt mot **alle**
+remote-refene, ikke mot upstream, fordi en fersk leveransegren ikke har noen
+upstream mens forfedrene likevel ligger på remoten — og `fromDelivery` med
+`conversationId`/`deliveryIndex`, slått opp mot `hostCommit` i samtalenes
+leveranseposter (5.4). Alt er lesende: ingen kommando skriver en ref, en indeks
+eller en arbeidskatalog. `--fetch` er det eneste som når nettet, og oppdaterer
+bare remote-refene.
+
+`notices` er stabile koder, ikke setninger, slik at begge front-endene kan si
+dem på brukerens språk: `NOT_A_GIT_REPO`, `DETACHED_HEAD`, `NO_REMOTE`,
+`NO_UPSTREAM`, `FETCH_FAILED`, `CREDENTIALS_REQUIRED`, `LYNGVI_STASH`,
+`UNMERGED_FILES` (nøkler `repo.note.<KODE>`).
+
+**Arbeidskatalogen og commit.** `changes(repo)` gir hver fil som skiller seg fra
+`HEAD` — staget og ustaget i én liste, fordi en leveranse med `--mode stage`
+etterlater filene i indeksen og ingenting annet fullfører den jobben — med
+`status` (modified/added/deleted/renamed), `staged`, `untracked` og
+`renamedFrom`. `diff(repo, sti, untracked)` gir den unifiserte diffen for én fil
+mot `HEAD` (staget og ustaget samlet; en usporet fil diffes fra `/dev/null`).
+`commit(repo, melding, stier)` stager og commiter **bare** de oppgitte stiene,
+aldri `-a`, så det brukeren selv hadde staget blir stående. Ingen gren nektes
+her: dette er brukerens eget tre og brukerens egen git, og regelen om at
+leveranser aldri lander på `main` handler om hva `apply` gjør med agentens
+arbeid. Men `HostStatus.protectedBranch` sier fra når grenen er beskyttet, og
+GUI-et spør før det commiter dit. Feilkoder: `MESSAGE_REQUIRED`,
+`NO_FILES_SELECTED`, `DETACHED_HEAD`, `UNMERGED_FILES`, `NOTHING_TO_COMMIT`.
+
+**Push** (`repo push <navn> --branch <b>`) er et eget tjenestekall, aldri et
+steg inne i `apply`: en leveranse kan angres i brukerens eget klone, en push
+kan ikke, og de to skal ikke dele én bekreftelse. Validering, i rekkefølge, alt
+før git slipper nær nettet:
+
+1. repoet er et git-repo; grenen finnes lokalt og har gyldig navn
+2. remote finnes (oppgitt eller repoets egen)
+3. **målrefen** er ikke beskyttet: verken `git.protectedBranches` eller
+   remotens default-gren (`<remote>/HEAD`), uavhengig av om profilen nevner
+   den. Refspecen bygges i `HostGit.push` fra det validerte grennavnet —
+   API-et har ingen vei til å uttrykke `HEAD:main`, og `--force` finnes ikke;
+   bare `--force-with-lease`, som i CLI-en i tillegg krever `--yes`.
+4. ingen umergede filer i arbeidskatalogen
+5. hostens egne hooks kjører; `--no-verify` finnes ikke
+
+Feil gir `data.code`: `NO_REMOTE`, `PROTECTED_REF` (+ `reason`),
+`UNMERGED_FILES`, `PUSH_REJECTED`, `CREDENTIALS_REQUIRED`, `NO_SUCH_BRANCH`,
+`INVALID_BRANCH`.
+
+**Ikke-interaktivt.** Hver kommando som kan nå nettet eller en nøkkelring
+kjøres med `GIT_TERMINAL_PROMPT=0`, tom askpass og `ssh -o BatchMode=yes`. En
+henting som trenger legitimasjon skal feile og si det, ikke henge et vindu på
+en usynlig passordfrase. Credential helpers og ssh-agent virker fortsatt.
+
+**Hvorfor dette ikke utvider angrepsflaten:** alt skjer på hosten, som
+brukeren, med brukerens `~/.gitconfig`, credential helper og nøkler — det
+containeren per premiss 2 ikke ser. Ingen hemmelighet krysser grensen, og fra
+containeren kommer fortsatt bare én patch, gjennom de tre bøttene. Det er også
+det som gjør B6 (6.6) unødvendig å akseptere: `doctor` advarer nå (`git-credentials`)
+når en forge er allowlistet *og* en agent har et token, og peker på `repo push`
+som veien utenom.
+
+JSON: `{ok, repos: [{repo, path, isGit, branch, defaultBranch, remote: {name, url},
+upstream: {ref, ahead, behind}, base: {…}, fetchedAt, worktree: {…}, stashes: […],
+commits: [{sha, shortSha, subject, author, at, pushed, fromDelivery, deliveryIndex,
+conversationId}], notices: […]}]}` for `status`, og
+`{ok, repo, remote, url, branch, remoteRef, commits, created, upToDate, dryRun}`
+for `push`.
 
 ---
 
