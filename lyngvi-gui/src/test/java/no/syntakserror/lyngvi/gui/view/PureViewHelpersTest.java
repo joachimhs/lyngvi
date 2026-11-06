@@ -26,6 +26,7 @@ import no.syntakserror.lyngvi.core.contract.AgentUsageReport;
 import no.syntakserror.lyngvi.core.i18n.Messages;
 import no.syntakserror.lyngvi.core.session.Conversation;
 import no.syntakserror.lyngvi.core.stack.SessionVolume;
+import no.syntakserror.lyngvi.gui.viewmodel.AppLog;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -1171,5 +1172,36 @@ class PureViewHelpersTest {
         assertThat(flow.marker(0)).isEqualTo("✓");
         assertThat(flow.marker(1)).isEqualTo("!");
         assertThat(flow.marker(2)).isEqualTo("3");
+    }
+
+    /** The status line the console shuts down to: the last message, and what is behind it worth opening for. */
+    @Test
+    void theConsoleStatusLineIsTheLastMessageAndTheCountsBehindIt() {
+        assertThat(ConsoleSummary.EMPTY.isEmpty()).isTrue();
+        assertThat(ConsoleSummary.of(List.of())).isEqualTo(ConsoleSummary.EMPTY);
+
+        ConsoleSummary s = ConsoleSummary.of(List.of(
+                new AppLog.Entry(Instant.EPOCH, AppLog.Level.INFO, "started"),
+                new AppLog.Entry(Instant.EPOCH, AppLog.Level.WARN, "slow"),
+                new AppLog.Entry(Instant.EPOCH, AppLog.Level.ERROR, "broke"),
+                new AppLog.Entry(Instant.EPOCH, AppLog.Level.WARN, "slow again")));
+
+        assertThat(s.message()).isEqualTo("slow again");
+        assertThat(s.level()).isEqualTo(AppLog.Level.WARN);
+        assertThat(s.warnings()).isEqualTo(2);
+        assertThat(s.errors()).isEqualTo(1);
+        assertThat(s.isEmpty()).isFalse();
+        // The counts carry on from where they were; only the last line and its level are replaced.
+        assertThat(s.plus(new AppLog.Entry(Instant.EPOCH, AppLog.Level.INFO, "fine"))).isEqualTo(
+                new ConsoleSummary("fine", AppLog.Level.INFO, 2, 1));
+    }
+
+    /** A line of chrome keeps its height whatever is logged: breaks and runs of blanks become one space. */
+    @Test
+    void theConsoleStatusLineIsAlwaysOneLine() {
+        assertThat(ConsoleSummary.oneLine("  one\n\ttwo \r\n three  ")).isEqualTo("one two three");
+        assertThat(ConsoleSummary.oneLine("")).isEmpty();
+        assertThat(ConsoleSummary.oneLine(null)).isEmpty();
+        assertThat(ConsoleSummary.oneLine("x".repeat(400))).hasSize(301).endsWith("…");
     }
 }

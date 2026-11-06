@@ -250,6 +250,37 @@ public final class Settings {
         props.setProperty("filesWindow.open", String.valueOf(open));
     }
 
+    /**
+     * Whether the console was open when the window was last closed. Unset means shut: the log is a status line
+     * at the foot of the window until the user asks for it, rather than a third of every window from the start.
+     */
+    public boolean consoleOpen() {
+        return Boolean.parseBoolean(props.getProperty("console.open", "false"));
+    }
+
+    public void setConsoleOpen(boolean open) {
+        props.setProperty("console.open", String.valueOf(open));
+    }
+
+    /**
+     * How tall the console was left, in pixels. Absent until it has been open once, and the window clamps
+     * whatever is here when it opens it — a settings file written by hand cannot leave the log taller than
+     * the window it is in.
+     */
+    public OptionalDouble consoleHeight() {
+        String v = props.getProperty("console.height");
+        if (v == null || v.isBlank()) return OptionalDouble.empty();
+        try {
+            return OptionalDouble.of(Double.parseDouble(v.strip()));
+        } catch (NumberFormatException e) {
+            return OptionalDouble.empty();
+        }
+    }
+
+    public void setConsoleHeight(double height) {
+        props.setProperty("console.height", String.valueOf(Math.round(height)));
+    }
+
     public void save() {
         try {
             if (file.getParent() != null) Files.createDirectories(file.getParent());

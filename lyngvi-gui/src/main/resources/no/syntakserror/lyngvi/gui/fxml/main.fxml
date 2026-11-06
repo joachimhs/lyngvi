@@ -636,10 +636,32 @@
           </TabPane>
         </Tab>
       </TabPane>
-      <VBox fx:id="consoleHolder" styleClass="console-box" minHeight="80">
-        <HBox spacing="12" alignment="CENTER_LEFT" styleClass="console-bar">
+      <!--
+        The console is shut to this one line to begin with: the log is the last thing a window is opened for and
+        the first thing that took a third of it. What is left is a status line — the last thing that happened,
+        and how many warnings and errors are behind it — and the whole line is the switch that opens the log
+        underneath; a count opens it with the filter on. Which way it was left is remembered, so the window
+        comes back as the user had it (MainController#setupConsole).
+      -->
+      <VBox fx:id="consoleHolder" styleClass="console-box">
+        <HBox fx:id="consoleBar" spacing="8" alignment="CENTER_LEFT" styleClass="console-bar">
+          <Button fx:id="consoleToggleButton" onAction="#onToggleConsole" styleClass="ghost,console-toggle"
+                  focusTraversable="true">
+            <graphic><Icon fx:value="chevron-up"/></graphic>
+          </Button>
           <Label text="%gui.console.title" styleClass="section-title"/>
-          <CheckBox fx:id="onlyImportantCheck" text="%gui.console.onlyimportant" onAction="#onToggleOnlyImportant"/>
+          <!-- The one thing allowed to shrink: everything else on the line is a fixed word or a count. -->
+          <Label fx:id="consoleSummaryLabel" text="" styleClass="console-summary" maxWidth="Infinity"
+                 minWidth="0" HBox.hgrow="ALWAYS"/>
+          <Label fx:id="consoleWarningCount" text="" styleClass="console-count,console-warning"
+                 visible="false" managed="false">
+            <tooltip><Tooltip text="%gui.console.count.tooltip"/></tooltip>
+          </Label>
+          <Label fx:id="consoleErrorCount" text="" styleClass="console-count,console-error"
+                 visible="false" managed="false">
+            <tooltip><Tooltip text="%gui.console.count.tooltip"/></tooltip>
+          </Label>
+          <CheckBox fx:id="onlyImportantCheck" text="%gui.console.onlyimportant" visible="false" managed="false"/>
         </HBox>
       </VBox>
     </SplitPane>

@@ -605,9 +605,20 @@
 .field-label { -fx-text-fill: -app-muted; -fx-font-size: 12px; -fx-min-width: 70px; }
 
 .console-box { -fx-background-color: -app-canvas; }
-.console-bar { -fx-background-color: -app-border, -app-canvas; -fx-background-insets: 0, 1 0 0 0; -fx-padding: 5 10 5 12; }
+/* The whole bar is the switch that opens and shuts the log, so the pointer says so over all of it. */
+.console-bar {
+    -fx-background-color: -app-border, -app-canvas;
+    -fx-background-insets: 0, 1 0 0 0;
+    -fx-padding: 3 10 3 6;
+    -fx-cursor: hand;
+}
+.console-bar:hover { -fx-background-color: -app-border, -app-surface-hover; }
 .console-bar .section-title { -fx-font-size: 12px; -fx-text-fill: -app-muted; }
-.console-bar .check-box { -fx-font-size: 12px; -fx-text-fill: -app-muted; }
+.console-bar .check-box { -fx-font-size: 12px; -fx-text-fill: -app-muted; -fx-cursor: default; }
+/* The last line logged, on the bar while the console is shut: quiet, and the first thing to give up room. */
+.console-summary { -fx-font-size: 12px; -fx-text-fill: -app-muted; }
+.console-count { -fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 0 2 0 2; }
+.console-toggle { -fx-pref-width: 24px; -fx-min-width: 24px; -fx-max-width: 24px; -fx-padding: 2; }
 .console {
     -fx-font-family: monospace;
     -fx-font-size: 11.5px;

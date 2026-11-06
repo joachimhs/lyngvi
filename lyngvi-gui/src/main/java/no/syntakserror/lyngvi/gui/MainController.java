@@ -66,6 +66,7 @@ import no.syntakserror.lyngvi.gui.view.AddSystemDialog;
 import no.syntakserror.lyngvi.gui.view.AgentChoices;
 import no.syntakserror.lyngvi.gui.view.ChangelogDialog;
 import no.syntakserror.lyngvi.gui.view.ChatController;
+import no.syntakserror.lyngvi.gui.view.ConsoleSummary;
 import no.syntakserror.lyngvi.gui.view.ConsoleView;
 import no.syntakserror.lyngvi.gui.view.Dialogs;
 import no.syntakserror.lyngvi.gui.view.FilesController;
@@ -85,6 +86,7 @@ import no.syntakserror.lyngvi.gui.view.Theme;
 import no.syntakserror.lyngvi.gui.view.UpgradeDialog;
 import no.syntakserror.lyngvi.gui.view.UsagePane;
 import no.syntakserror.lyngvi.gui.view.WelcomeDialog;
+import no.syntakserror.lyngvi.gui.viewmodel.AppLog;
 import no.syntakserror.lyngvi.gui.viewmodel.Changelog;
 import no.syntakserror.lyngvi.gui.viewmodel.Errors;
 import no.syntakserror.lyngvi.gui.viewmodel.ProblemReport;
@@ -95,6 +97,11 @@ import no.syntakserror.lyngvi.gui.viewmodel.Settings;
  * the conversation it has open are a window of their own, {@link FilesWindow}, built and toggled from here.
  */
 public final class MainController {
+
+    /** How tall the console opens the first time, and the least and most of the window it may take. */
+    private static final double DEFAULT_CONSOLE_HEIGHT = 220;
+    private static final double MIN_CONSOLE_HEIGHT = 80;
+    private static final double MAX_CONSOLE_SHARE = 0.8;
 
     private final Services s;
     private final Stage stage;
@@ -155,7 +162,15 @@ public final class MainController {
     @FXML private ChatController chatController;
     @FXML private ChatController askController;
     @FXML private VBox consoleHolder;
+    @FXML private HBox consoleBar;
+    @FXML private Button consoleToggleButton;
+    @FXML private Label consoleSummaryLabel;
+    @FXML private Label consoleWarningCount;
+    @FXML private Label consoleErrorCount;
     @FXML private CheckBox onlyImportantCheck;
+    /** Whether the log is on screen under the status line, and how tall it was when it last was. */
+    private boolean consoleOpen;
+    private double consoleHeight = DEFAULT_CONSOLE_HEIGHT;
     // sandbox: run
     @FXML private Button startButton;
     @FXML private Button stopButton;
@@ -291,11 +306,7 @@ public final class MainController {
     @FXML
     private void initialize() {
         dialogs = new Dialogs(b, stage);
-        console = new ConsoleView(b);
-        console.bind(s.log(), s.async().ui());
-        VBox.setVgrow(console, javafx.scene.layout.Priority.ALWAYS);
-        consoleHolder.getChildren().add(console);
-        onlyImportantCheck.selectedProperty().addListener((o, a, v) -> console.setOnlyImportant(v));
+        setupConsole();
         setupErrorHandlers();
         setupNavRail();
 
@@ -312,6 +323,117 @@ public final class MainController {
         showTheme(s.settings().theme());
         s.ctx().addListener(() -> s.async().onUi(this::onSandboxChanged));
         onSandboxChanged();
+    }
+
+    /**
+     * The console and the status line it shuts down to. Shut, the holder is pinned to the height of its bar, so
+     * the split divider sits on the bottom edge of the window and the pages above get the room the log used to
+     * take; open, the holder gets its height back and the divider goes to where the console was last left.
+     *
+     * <p>The bar as a whole is the switch — a status line nobody can find the handle of is just a line — and the
+     * counts beside it open the console with the filter on, which is what a user who noticed «3 errors» wants
+     * next. The checkbox is only there while the log is: there is nothing to filter on one line.
+     */
+    private void setupConsole() {
+        console = new ConsoleView(b);
+        console.bind(s.log(), s.async().ui());
+        VBox.setVgrow(console, javafx.scene.layout.Priority.ALWAYS);
+        consoleHolder.getChildren().add(console);
+        onlyImportantCheck.selectedProperty().addListener((o, a, v) -> console.setOnlyImportant(v));
+        // The console keeps its height when the window is resized; the pages above take the difference.
+        SplitPane.setResizableWithParent(consoleHolder, false);
+        consoleBar.setOnMouseClicked(e -> {
+            // One toggle per click: a double-click fires twice, and the console would open and shut again.
+            if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY || e.getClickCount() != 1) return;
+            // The controls on the line do their own thing; the rest of it toggles.
+            if (!within(e.getTarget(), onlyImportantCheck) && !within(e.getTarget(), consoleToggleButton)) toggleConsole();
+        });
+        for (Label count : List.of(consoleWarningCount, consoleErrorCount)) {
+            count.setOnMouseClicked(e -> {
+                e.consume();
+                onlyImportantCheck.setSelected(true);
+                showConsole(true);
+            });
+        }
+        console.summaryProperty().addListener((o, a, v) -> showSummary(v));
+        showSummary(console.summaryProperty().get());
+        consoleHeight = s.settings().consoleHeight().orElse(DEFAULT_CONSOLE_HEIGHT);
+        applyConsoleOpen(s.settings().consoleOpen());
+    }
+
+    /** True when the click landed on this node or inside it. */
+    private static boolean within(javafx.event.EventTarget target, javafx.scene.Node node) {
+        for (javafx.scene.Node n = target instanceof javafx.scene.Node hit ? hit : null; n != null; n = n.getParent()) {
+            if (n == node) return true;
+        }
+        return false;
+    }
+
+    /** The status line: the last thing that happened, and how much of the log behind it asks to be looked at. */
+    private void showSummary(ConsoleSummary summary) {
+        consoleSummaryLabel.setText(summary.isEmpty() ? m.get("gui.console.empty") : summary.message());
+        consoleSummaryLabel.getStyleClass().removeAll("console-warning", "console-error");
+        if (summary.level() == AppLog.Level.WARN) consoleSummaryLabel.getStyleClass().add("console-warning");
+        if (summary.level() == AppLog.Level.ERROR) consoleSummaryLabel.getStyleClass().add("console-error");
+        showCount(consoleWarningCount, summary.warnings(), m.get("gui.console.count.warnings.one"),
+                m.get("gui.console.count.warnings.many", summary.warnings()));
+        showCount(consoleErrorCount, summary.errors(), m.get("gui.console.count.errors.one"),
+                m.get("gui.console.count.errors.many", summary.errors()));
+    }
+
+    /** A count is away while it is nought: a «0 errors» on the line invites a click that shows nothing. */
+    private void showCount(Label label, int count, String one, String many) {
+        label.setText(count == 1 ? one : many);
+        label.setVisible(count > 0);
+        label.setManaged(count > 0);
+    }
+
+    @FXML private void onToggleConsole() {
+        toggleConsole();
+    }
+
+    private void toggleConsole() {
+        showConsole(!consoleOpen);
+    }
+
+    /** Opens or shuts the console and remembers which it is, so the next window of this sandbox starts there. */
+    private void showConsole(boolean open) {
+        if (open == consoleOpen) return;
+        applyConsoleOpen(open);
+        s.settings().setConsoleOpen(open);
+        s.settings().save();
+    }
+
+    private void applyConsoleOpen(boolean open) {
+        // Read before the pinning moves the divider, or the height remembered is the bar's.
+        if (!open && consoleOpen && consoleHolder.getHeight() > MIN_CONSOLE_HEIGHT) {
+            consoleHeight = consoleHolder.getHeight();
+            s.settings().setConsoleHeight(consoleHeight);
+        }
+        consoleOpen = open;
+        console.setVisible(open);
+        console.setManaged(open);
+        onlyImportantCheck.setVisible(open);
+        onlyImportantCheck.setManaged(open);
+        consoleToggleButton.setGraphic(Icon.of(open ? "chevron-down" : "chevron-up"));
+        consoleToggleButton.setTooltip(new Tooltip(m.get(open ? "gui.console.close.tooltip" : "gui.console.open.tooltip")));
+        consoleBar.setAccessibleText(m.get(open ? "gui.console.close.tooltip" : "gui.console.open.tooltip"));
+        consoleHolder.setMinHeight(open ? MIN_CONSOLE_HEIGHT : javafx.scene.layout.Region.USE_PREF_SIZE);
+        consoleHolder.setMaxHeight(open ? Double.MAX_VALUE : javafx.scene.layout.Region.USE_PREF_SIZE);
+        if (open) placeConsoleDivider();
+    }
+
+    /**
+     * Puts the divider where the console is as tall as it was left. After the next layout pass, since the split
+     * has no height of its own to work from until the window is up — and the position is a fraction of it.
+     */
+    private void placeConsoleDivider() {
+        javafx.application.Platform.runLater(() -> {
+            double total = contentSplit.getHeight();
+            if (!consoleOpen || total <= 0) return;
+            double height = Math.min(Math.max(consoleHeight, MIN_CONSOLE_HEIGHT), total * MAX_CONSOLE_SHARE);
+            contentSplit.setDividerPositions(1 - height / total);
+        });
     }
 
     private void setupErrorHandlers() {
@@ -1054,6 +1176,8 @@ public final class MainController {
         // Not before now: the files window is placed beside this one, which has no position until it is up.
         shown = true;
         if (conversationOpen && filesToggle.isSelected()) applyFilesVisible(true);
+        // The split had no height while the window was being built, so a console left open is placed now.
+        if (consoleOpen) placeConsoleDivider();
         containerPoll = new Timeline(new KeyFrame(Duration.seconds(5), e -> {
             if (s.ctx().isOpen() && mainTabs.getSelectionModel().getSelectedItem() == sandboxTab) s.stack().refresh();
             if (s.ctx().isOpen() && mainTabs.getSelectionModel().getSelectedItem() == chatTab) s.sessions().refresh();
@@ -1079,6 +1203,11 @@ public final class MainController {
     }
 
     void shutdown() {
+        // A console left open was never shut, so the height it was dragged to has not been written down yet.
+        if (consoleOpen && consoleHolder.getHeight() > MIN_CONSOLE_HEIGHT) {
+            s.settings().setConsoleHeight(consoleHolder.getHeight());
+            s.settings().save();
+        }
         if (containerPoll != null) containerPoll.stop();
         if (cleanupTimer != null) cleanupTimer.stop();
         s.stack().stopLogs();
@@ -1305,10 +1434,6 @@ public final class MainController {
 
     @FXML private void onVersion() {
         onShowChangelog();
-    }
-
-    @FXML private void onToggleOnlyImportant() {
-        console.setOnlyImportant(onlyImportantCheck.isSelected());
     }
 
     // ---- sandbox: run ----

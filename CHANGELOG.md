@@ -384,6 +384,14 @@ Nothing in a sandbox has to be rebuilt or re-initialised, and no session is lost
   deletion takes the path out of the index and the deletion still has to reach the commit.
 
 ### Changed
+- **The console starts as a status line.** It used to take the bottom fifth of every window from the moment the
+  app opened, whether or not anything had gone wrong, and the pages that need the room — the conversation, the
+  file list, a diff — had that much less of it. What is left is one line at the foot of the window: the last
+  thing that happened, and «2 warnings 1 error» beside it when there is anything to count. The whole line is the
+  switch — click it, or the chevron at its left, and the log opens underneath at the height it was last dragged
+  to; click a count and it opens with «Only warnings and errors» already ticked, which is what you wanted next
+  anyway. The log keeps its height when the window is resized, and whether it was open and how tall it was are
+  remembered between runs, so nobody who wants it open has to say so twice.
 - **«Files» is only offered while a conversation is open.** The working copies the pane shows belong to a
   conversation, not to the sandbox, so the button invited you to open a window that could only be empty — and
   with the window remembered as open, that is what came up at every start, before a conversation had been
