@@ -18,8 +18,12 @@ import java.util.regex.Pattern;
  */
 public record Version(int major, int minor, int patch, String preRelease) implements Comparable<Version> {
 
+    /**
+     * The pre-release tag takes a hyphen too ({@code 2.0.0-pre-2}), which semver allows and this pattern
+     * used to refuse — the first hyphen separates the tag, the rest belong to it.
+     */
     private static final Pattern FORMAT =
-            Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.]+))?");
+            Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?");
     private static final Pattern MILESTONE = Pattern.compile("M(\\d+)");
     private static final String RESOURCE = "/VERSION";
 

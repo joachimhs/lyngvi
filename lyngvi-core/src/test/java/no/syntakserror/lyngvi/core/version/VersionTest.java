@@ -20,6 +20,18 @@ class VersionTest {
         assertThat(v.toString()).isEqualTo("2.0.0-M3");
     }
 
+    /** Semver allows a hyphen inside the pre-release tag; the first hyphen separates it, the rest are part of it. */
+    @Test
+    void parsesAPreReleaseTagWithAHyphenInIt() {
+        Version v = Version.parse("2.0.0-pre-2");
+
+        assertThat(v.preRelease()).isEqualTo("pre-2");
+        assertThat(v.toString()).isEqualTo("2.0.0-pre-2");
+        assertThat(v.isPreRelease()).isTrue();
+        assertThat(v).isLessThan(Version.parse("2.0.0"));
+        assertThat(Version.parse("2.0.0-pre-1")).isLessThan(v);
+    }
+
     @Test
     void parsesReleaseWithoutPreRelease() {
         Version v = Version.parse("2.1.7");

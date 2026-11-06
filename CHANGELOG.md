@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-pre-2 - 2026-11-06
+
+**Host Git** is what this release is for: the far side of a delivery — the branch it landed on, what of it is
+still only on your machine, and the commit and the push that finish the job — in the CLI and on a page of its
+own in the app. Everything a delivery had to leave to the terminal until now.
 
 ### Security
 - **A session's files no longer live on the host.** The working copies and the agent's `output/` used to be
@@ -44,7 +48,7 @@ Nothing in a sandbox has to be rebuilt or re-initialised, and no session is lost
 5. **Then `setup.sh clean`** to see what has accumulated, and `--yes` to reclaim it.
 
 ### Added
-- **«On your machine»: the far side of a delivery, and a push that never carries a credential into the sandbox.**
+- **Host Git — «On your machine»: the far side of a delivery, and a push that never carries a credential into the sandbox.**
   Lyngvi could create a branch and commit on the host, but then stopped knowing anything: no log, no status, no
   way to see that a branch had three commits and none of them pushed. `repo status [<name>] [--fetch]` now reports
   each registered repository as it stands on the user's own machine — branch, remote and its URL, how far the
@@ -71,7 +75,7 @@ Nothing in a sandbox has to be rebuilt or re-initialised, and no session is lost
   `doctor` has a new warning, `git-credentials`: a git forge in the allowlist together with a token in
   `state/agents/<id>/env` means the agent can push past the review — which there is no longer any reason to
   accept, and the hint says so.
-- **The app says which of the two places you are looking at.** There are two git repositories in a delivery —
+- **Host Git in the app, and a strip that says which of the two places you are looking at.** There are two git repositories in a delivery —
   the agent's working copy in the sandbox and your own clone — and until now the app had one view of the first,
   called «Git Diff», and nothing at all of the second. One name that was true of both is the one thing that
   makes this product confusing, so the shape of the screen now carries the distinction. The strip above the

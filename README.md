@@ -39,7 +39,7 @@ Lyngvi is built on four security principles:
    (`hold`), or rejected (`reject`). Approved changes go to a working branch,
    never directly to `main`.
 
-Status: **pre-release** (`2.0.0`). See `CHANGELOG.md`.
+Status: **pre-release** (`2.0.0-pre-2`). See `CHANGELOG.md`.
 
 ## The desktop app
 
@@ -94,7 +94,7 @@ work there by hand should be a decision. **History** is the branch's commits,
 with the ones a delivery made marked as such and the ones that have not been
 pushed. “Push branch…” sits below both.
 
-The sidebar groups Sandbox, Traffic, Agents, Skills, Gateway and On your machine; Agentic coding
+The sidebar groups Sandbox, Traffic, Agents, Skills, Gateway and Host Git (the “On your machine” page); Agentic coding
 and Ask the agent; and Repositories, Domains, Profile and Toolchain. The app also
 has a console and a separate files window (⌘/Ctrl+B) that displays the selected
 session's working copy alongside the main window. The files window remembers its
