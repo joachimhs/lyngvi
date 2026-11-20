@@ -19,6 +19,7 @@ import no.syntakserror.lyngvi.core.agents.LocalModelConfig;
 import no.syntakserror.lyngvi.core.ask.Model;
 import no.syntakserror.lyngvi.core.ask.UsageLimit;
 import no.syntakserror.lyngvi.core.config.History;
+import no.syntakserror.lyngvi.core.config.RepoEntry;
 import no.syntakserror.lyngvi.core.config.ResourceLimits;
 import no.syntakserror.lyngvi.core.config.ResourcePreset;
 import no.syntakserror.lyngvi.core.contract.AgentInfo;
@@ -592,6 +593,52 @@ class PureViewHelpersTest {
     }
 
     @Test
+    void aGestureBelongsToTheAxisItMovesTheFurthestAlong() {
+        // a trackpad's two fingers never move in a straight line, so a vertical swipe carries some sideways delta
+        assertThat(ScrollGesture.vertical(-3, -50)).isTrue();
+        assertThat(ScrollGesture.vertical(3, 50)).isTrue();
+        // panning a code block sideways is horizontal, even with a bit of vertical drift
+        assertThat(ScrollGesture.vertical(-50, 4)).isFalse();
+        // a tie, and a gesture with no direction yet, belong to the axis the reading goes along
+        assertThat(ScrollGesture.vertical(10, -10)).isTrue();
+        assertThat(ScrollGesture.vertical(0, 0)).isTrue();
+    }
+
+    @Test
+    void aWheelGestureEndsAfterAPauseButATrackpadsInertiaBelongsToIt() {
+        assertThat(ScrollGesture.sameGesture(java.time.Duration.ofMillis(16).toNanos())).isTrue();
+        assertThat(ScrollGesture.sameGesture(java.time.Duration.ofMillis(ScrollGesture.GAP_MS).toNanos())).isTrue();
+        assertThat(ScrollGesture.sameGesture(java.time.Duration.ofMillis(ScrollGesture.GAP_MS + 1).toNanos())).isFalse();
+        assertThat(ScrollGesture.sameGesture(java.time.Duration.ofSeconds(2).toNanos())).isFalse();
+    }
+
+    @Test
+    void aWheelNotchIsHandedOverAcrossFramesAndAlwaysReachesTheEnd() {
+        // a frame takes a quarter of what is left, so the notch is nearly over within some ten frames
+        double frame = 1000.0 / 60;
+        assertThat(ScrollGesture.step(-100, frame)).isCloseTo(-26.1, org.assertj.core.data.Offset.offset(0.1));
+        // the step never passes what is left, and never turns around
+        assertThat(ScrollGesture.step(-100, 10_000)).isEqualTo(-100);
+        assertThat(ScrollGesture.step(40, frame)).isBetween(0.0, 40.0);
+        assertThat(ScrollGesture.step(0, frame)).isEqualTo(0);
+        // a longer frame hands over more of it
+        assertThat(ScrollGesture.step(100, 2 * frame)).isGreaterThan(ScrollGesture.step(100, frame));
+        // the last half pixel goes in one step: a remainder that small would otherwise never reach zero
+        assertThat(ScrollGesture.step(0.4, frame)).isEqualTo(0.4);
+        double left = 100;
+        for (int frames = 0; frames < 60 && left != 0; frames++) left -= ScrollGesture.step(left, frame);
+        assertThat(left).isEqualTo(0);
+    }
+
+    @Test
+    void aStepKeepsTheShareOfTheNotchThatPlatformsMeasuringInLinesNeed() {
+        // a third of a notch of pixels is a third of its three lines
+        assertThat(ScrollGesture.ratio(-16, -48)).isCloseTo(1.0 / 3, org.assertj.core.data.Offset.offset(1e-9));
+        // macOS measures in pixels alone: there are no lines to take a share of
+        assertThat(ScrollGesture.ratio(-16, 0)).isEqualTo(0);
+    }
+
+    @Test
     void theComposerGrowsWithThePromptFromThreeRowsToNine() {
         double row = 17.0;
         // a short prompt keeps the resting height, wrapped or not
@@ -1099,6 +1146,17 @@ class PureViewHelpersTest {
         var none = NewSessionDialog.RepoSelection.initial(names, java.util.Optional.of(List.of()));
         assertThat(none.none()).isTrue();
         assertThat(none.ticked()).containsExactlyInAnyOrder("api", "web", "docs");
+    }
+
+    @Test
+    void repositoriesAreListedByNameWhateverOrderTheyWereRegisteredIn() {
+        List<RepoEntry> registered = List.of(repo("agnt-sndbx"), repo("Skaperiet-Backend"), repo("akse"), repo("sequel-api"));
+        assertThat(NewSessionDialog.byName(registered).stream().map(RepoEntry::name))
+                .containsExactly("agnt-sndbx", "akse", "sequel-api", "Skaperiet-Backend");
+    }
+
+    private static RepoEntry repo(String name) {
+        return new RepoEntry(Path.of("/Users/me/Projects", name), name, java.util.Optional.empty());
     }
 
     @Test

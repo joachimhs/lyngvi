@@ -31,13 +31,15 @@ import no.syntakserror.lyngvi.core.i18n.Messages;
 /**
  * «Add repository…» (spec §5.2.1): the registered repositories a conversation does not have yet, ticked one
  * by one, with the history choice «New conversation» offers. Only repositories that can still be added are
- * listed, so the list is never empty; «Add» stays disabled until at least one of them is ticked.
+ * listed, by name as in «New conversation», so the list is never empty; «Add» stays disabled until at least
+ * one of them is ticked.
  */
 public final class AddReposDialog extends Dialog<AddRepoOptions> {
 
     private static final double LABEL_WIDTH = 110;
 
-    public AddReposDialog(Window owner, ResourceBundle b, Messages m, String conversationTitle, List<RepoEntry> available) {
+    public AddReposDialog(Window owner, ResourceBundle b, Messages m, String conversationTitle, List<RepoEntry> addable) {
+        List<RepoEntry> available = NewSessionDialog.byName(addable);
         initOwner(owner);
         setTitle(b.getString("gui.chat.addrepo"));
         setHeaderText(m.get("gui.chat.addrepo.header", conversationTitle));

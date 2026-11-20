@@ -384,6 +384,17 @@ Nothing in a sandbox has to be rebuilt or re-initialised, and no session is lost
   deletion takes the path out of the index and the deletion still has to reach the commit.
 
 ### Changed
+- **Scrolling a long conversation no longer stops when the pointer crosses a code block.** A transcript is full of
+  smaller scrollable things — a markdown code block scrolls sideways, a diff card is a list of its own — and JavaFX
+  hands every scroll event to whatever is under the pointer at that moment. Worse, those panes consume more than
+  they use: a pane that can move sideways takes the whole event the instant it carries any horizontal delta, and a
+  list with a breadth bar takes it even when it sits at both of its ends. Two fingers on a trackpad never move in a
+  straight line, so the page stopped dead every time the pointer passed over a code block or a diff — which is
+  what made the scrolling feel unlike every other application on a Mac. A gesture now belongs to one surface and
+  one axis from beginning to end, chosen when it starts by asking which of the panes under the pointer actually
+  moves, and is dropped only when it ends. Inside a diff card the card still scrolls, as before. The system's own
+  momentum is passed through untouched, since it is already what native scrolling feels like; only a mouse wheel's
+  discrete notches are eased out, across a few frames instead of in one jump.
 - **The console starts as a status line.** It used to take the bottom fifth of every window from the moment the
   app opened, whether or not anything had gone wrong, and the pages that need the room — the conversation, the
   file list, a diff — had that much less of it. What is left is one line at the foot of the window: the last

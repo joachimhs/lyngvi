@@ -2,7 +2,9 @@ package no.syntakserror.lyngvi.gui.view;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
@@ -43,8 +45,9 @@ import no.syntakserror.lyngvi.gui.viewmodel.Settings;
 /**
  * «New conversation» (spec §9.3), in three groups: what the conversation is about (title, repositories), who
  * answers (agent, model), and — folded away, because the sandbox's defaults are nearly always right — the
- * container itself (history depth, resource limits, shared caches). The repositories ticked are remembered per
- * sandbox, so the next conversation starts from the same choice.
+ * container itself (history depth, resource limits, shared caches). The repositories are listed by name, not in
+ * the order they were registered, so the eye finds one in a long list; the ones ticked are remembered per sandbox,
+ * so the next conversation starts from the same choice.
  */
 public final class NewSessionDialog extends Dialog<NewSessionOptions> {
 
@@ -52,7 +55,8 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
     private static final double LABEL_WIDTH = 110;
 
     public NewSessionDialog(Window owner, ResourceBundle b, Messages m, SessionViewModel sessions, Settings settings, Path sandboxDir,
-                            List<RepoEntry> repos, List<AgentInfo> agents, String defaultAgent, List<ResourcePreset> presets) {
+                            List<RepoEntry> registered, List<AgentInfo> agents, String defaultAgent, List<ResourcePreset> presets) {
+        List<RepoEntry> repos = byName(registered);
         initOwner(owner);
         setTitle(b.getString("gui.session.new.title"));
         setHeaderText(b.getString("gui.session.new.header"));
@@ -268,6 +272,14 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
             Set<String> remembered = last.map(l -> l.stream().filter(names::contains).collect(java.util.stream.Collectors.toSet())).orElse(Set.of());
             return new RepoSelection(remembered.isEmpty() ? Set.copyOf(names) : remembered, false);
         }
+    }
+
+    /**
+     * The repositories by name, ignoring case, so {@code Skaperiet-Backend} sits next to {@code sequel-api} rather
+     * than wherever it happens to stand in the configuration. Equal names keep the order they were registered in.
+     */
+    static List<RepoEntry> byName(List<RepoEntry> repos) {
+        return repos.stream().sorted(Comparator.comparing(r -> r.name().toLowerCase(Locale.ROOT))).toList();
     }
 
     /** A host path with the home directory as {@code ~}, which is all the eye needs next to the repository's name. */

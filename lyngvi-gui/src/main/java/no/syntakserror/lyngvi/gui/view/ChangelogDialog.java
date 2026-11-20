@@ -30,6 +30,7 @@ public final class ChangelogDialog extends Dialog<Void> {
         ScrollPane sp = new ScrollPane(entries);
         sp.setFitToWidth(true);
         sp.setPrefSize(640, 480);
+        ScrollGesture.install(sp);  // the code blocks in the entries would otherwise swallow the page's gesture
         getDialogPane().setContent(sp);
     }
 }

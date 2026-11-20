@@ -219,6 +219,9 @@ public final class ChatController {
         transcriptBox.setMinWidth(0);
         selection = new TranscriptSelection(transcriptScroll, transcriptBox, transcriptHighlight);
         transcriptScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        // the transcript is full of smaller scrollable things — code blocks, diff cards — which would otherwise
+        // swallow a gesture meant for the page itself
+        ScrollGesture.install(transcriptScroll);
         transcriptBox.heightProperty().addListener((o, a, v) -> {
             if (pinnedOffset >= 0) {
                 // a pane below the viewport's top changed height: keep that top line where it is

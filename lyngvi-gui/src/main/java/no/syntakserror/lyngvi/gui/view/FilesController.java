@@ -381,6 +381,7 @@ public final class FilesController {
         ScrollPane sp = new ScrollPane(stack);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        ScrollGesture.install(sp);  // the code blocks in the markdown would otherwise swallow the page's gesture
         // the selection lives as long as the preview does: its filters are registered on these nodes and hold it
         TranscriptSelection sel = new TranscriptSelection(sp, box, highlight);
         box.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
