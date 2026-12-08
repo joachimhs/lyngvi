@@ -11,6 +11,7 @@
 <?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.RadioButton?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SplitPane?>
@@ -87,54 +88,15 @@
   </top>
   <left>
     <!--
-      Icon rail: one line of text under each icon, in place of the old two-level rail with group headings. The
-      short labels are what the rail is wide enough for; the full name is in the tooltip and in accessibleText,
-      so nothing is lost by shortening. The rail takes its width from the widest label — no fixed width to clip
-      a translation. Groups are kept as hairlines: sandbox things, then the agent, then setup.
+      Icon rail: one line of text under each icon, ordered by scope from top to bottom.
+      1. Daily work: Coding, Ask, Host Git.
+      2. Active sandbox: Sandbox (run, repos & branches, image & tools, resources), Access (egress & gateway),
+         Agents (accounts & models, skills, usage).
+      3. Global app settings (pushed to the foot of the rail): Settings (appearance & syntax colours).
     -->
     <VBox styleClass="nav-rail" spacing="1" alignment="TOP_CENTER">
       <padding><Insets top="8" right="6" bottom="8" left="6"/></padding>
-      <ToggleButton fx:id="navSandbox" text="%gui.nav.short.sandbox" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.sandbox">
-        <graphic><Icon fx:value="box"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.sandbox"/></tooltip>
-      </ToggleButton>
-      <ToggleButton fx:id="navEgress" text="%gui.nav.short.egress" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.egress">
-        <graphic><Icon fx:value="shield"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.egress"/></tooltip>
-      </ToggleButton>
-      <ToggleButton fx:id="navAgents" text="%gui.nav.short.agents" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.agents">
-        <graphic><Icon fx:value="bot"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.agents"/></tooltip>
-      </ToggleButton>
-      <!-- What the agent can do, next to who answers: skills are per sandbox, so they belong on the rail. -->
-      <ToggleButton fx:id="navSkills" text="%gui.nav.short.skills" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.skills">
-        <graphic><Icon fx:value="book"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.skills"/></tooltip>
-      </ToggleButton>
-      <ToggleButton fx:id="navGateway" text="%gui.nav.short.gateway" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.gateway">
-        <graphic><Icon fx:value="server"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.gateway"/></tooltip>
-      </ToggleButton>
-      <!--
-        The far side of a delivery, and the last of the sandbox items for a reason: read top to bottom, the rail
-        now goes from what the sandbox is, through what it may reach and who answers, to what came out of it and
-        onto this machine. It is the one page about the user's own clones rather than about the sandbox, so its
-        chrome and its words are deliberately different (stage-host, «on your machine»).
-      -->
-      <ToggleButton fx:id="navHost" text="%gui.nav.short.host" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.host">
-        <graphic><Icon fx:value="branch"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.host"/></tooltip>
-      </ToggleButton>
-      <Separator styleClass="rail-divider" maxWidth="26">
-        <VBox.margin><Insets top="7" bottom="7"/></VBox.margin>
-      </Separator>
-      <!-- The chat item carries activity marks: work in progress top left, unread results top right. -->
+      <!-- Daily work -->
       <StackPane maxWidth="Infinity">
         <ToggleButton fx:id="navChat" text="%gui.nav.short.chat" styleClass="rail-button" contentDisplay="TOP"
                       maxWidth="Infinity" accessibleText="%gui.nav.chat">
@@ -156,29 +118,61 @@
         <graphic><Icon fx:value="sparkles"/></graphic>
         <tooltip><Tooltip text="%gui.nav.ask"/></tooltip>
       </ToggleButton>
+      <ToggleButton fx:id="navHost" text="%gui.nav.short.host" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.host">
+        <graphic><Icon fx:value="branch"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.host"/></tooltip>
+      </ToggleButton>
       <Separator styleClass="rail-divider" maxWidth="26">
         <VBox.margin><Insets top="7" bottom="7"/></VBox.margin>
       </Separator>
-      <ToggleButton fx:id="navSetup" text="%gui.nav.short.setup" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.setup">
-        <graphic><Icon fx:value="sliders"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.setup"/></tooltip>
+      <!-- Active sandbox -->
+      <ToggleButton fx:id="navSandbox" text="%gui.nav.short.sandbox" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.sandbox">
+        <graphic><Icon fx:value="box"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.sandbox"/></tooltip>
       </ToggleButton>
-      <!-- Beside Setup rather than with the sandbox items: the colouring rules are the user's own, the same in
-           every sandbox, and they live in the home directory next to the other GUI settings. -->
-      <ToggleButton fx:id="navSyntax" text="%gui.nav.short.syntax" styleClass="rail-button" contentDisplay="TOP"
-                    maxWidth="Infinity" accessibleText="%gui.nav.syntax">
-        <graphic><Icon fx:value="file-text"/></graphic>
-        <tooltip><Tooltip text="%gui.nav.syntax"/></tooltip>
+      <ToggleButton fx:id="navAccess" text="%gui.nav.short.access" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.access">
+        <graphic><Icon fx:value="shield"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.access"/></tooltip>
+      </ToggleButton>
+      <ToggleButton fx:id="navAgents" text="%gui.nav.short.agents" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.agents">
+        <graphic><Icon fx:value="bot"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.agents"/></tooltip>
+      </ToggleButton>
+      <!-- Flexible spacer pushes global app settings to the bottom of the rail. -->
+      <Region VBox.vgrow="ALWAYS"/>
+      <Separator styleClass="rail-divider" maxWidth="26">
+        <VBox.margin><Insets top="7" bottom="7"/></VBox.margin>
+      </Separator>
+      <!-- Global app settings -->
+      <ToggleButton fx:id="navSettings" text="%gui.nav.short.settings" styleClass="rail-button" contentDisplay="TOP"
+                    maxWidth="Infinity" accessibleText="%gui.nav.settings">
+        <graphic><Icon fx:value="settings"/></graphic>
+        <tooltip><Tooltip text="%gui.nav.settings"/></tooltip>
       </ToggleButton>
     </VBox>
   </left>
   <center>
     <SplitPane fx:id="contentSplit" orientation="VERTICAL" dividerPositions="0.78">
       <TabPane fx:id="mainTabs" tabClosingPolicy="UNAVAILABLE" styleClass="hidden-tabs">
+        <!-- 1. Daily work -->
+        <Tab fx:id="chatTab" text="%gui.nav.chat">
+          <fx:include fx:id="chat" source="chat.fxml"/>
+        </Tab>
+        <Tab fx:id="askTab" text="%gui.nav.ask">
+          <fx:include fx:id="ask" source="chat.fxml"/>
+        </Tab>
+        <Tab fx:id="hostTab" text="%gui.nav.host">
+          <fx:include fx:id="host" source="host.fxml"/>
+        </Tab>
+
+        <!-- 2. Active sandbox: Sandbox (Run, Repos & branches, Image & tools, Resources) -->
         <Tab fx:id="sandboxTab" text="%gui.nav.sandbox">
-          <TabPane tabClosingPolicy="UNAVAILABLE">
-            <Tab text="%gui.sandbox.run">
+          <TabPane fx:id="sandboxTabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab fx:id="sandboxRunTab" text="%gui.sandbox.run">
               <VBox spacing="10" styleClass="page">
                 <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
                 <HBox spacing="8" styleClass="action-bar">
@@ -192,14 +186,8 @@
                     <graphic><Icon fx:value="info"/></graphic>
                   </Button>
                   <Separator orientation="VERTICAL"/>
-                  <Button text="%gui.sandbox.build" onAction="#onBuild">
-                    <graphic><Icon fx:value="hammer"/></graphic>
-                  </Button>
                   <Button text="%gui.sandbox.doctor" onAction="#onDoctor">
                     <graphic><Icon fx:value="activity"/></graphic>
-                  </Button>
-                  <Button text="%gui.sandbox.rebuildconfig" onAction="#onRebuildConfig">
-                    <graphic><Icon fx:value="settings"/></graphic>
                   </Button>
                 </HBox>
                 <Label text="%gui.sandbox.stack" styleClass="section-title"/>
@@ -243,7 +231,71 @@
                 </HBox>
               </VBox>
             </Tab>
-            <Tab text="%gui.sandbox.resources">
+            <Tab fx:id="sandboxReposTab" text="%gui.sandbox.repos">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.nav.repos" styleClass="section-title"/>
+                <Label text="%gui.repos.help" wrapText="true" styleClass="section-help"/>
+                <TableView fx:id="repoTable" VBox.vgrow="ALWAYS" prefHeight="180">
+                  <columns>
+                    <TableColumn fx:id="repoPathColumn" text="%gui.repos.col.path" prefWidth="380"/>
+                    <TableColumn fx:id="repoMountColumn" text="%gui.repos.col.mount" prefWidth="140"/>
+                    <TableColumn fx:id="repoHistoryColumn" text="%gui.repos.col.history" prefWidth="100"/>
+                  </columns>
+                </TableView>
+                <HBox spacing="8" styleClass="action-bar">
+                  <Button text="%gui.repos.add" onAction="#onAddRepo" styleClass="primary">
+                    <graphic><Icon fx:value="plus"/></graphic>
+                  </Button>
+                  <Button fx:id="removeRepoButton" text="%gui.button.remove.selected" onAction="#onRemoveRepo">
+                    <graphic><Icon fx:value="trash"/></graphic>
+                  </Button>
+                </HBox>
+                <Separator/>
+                <Label text="%gui.profile.protected" styleClass="section-title"/>
+                <Label text="%gui.profile.protected.help" wrapText="true" styleClass="section-help"/>
+                <ListView fx:id="protectedBranchesList" prefHeight="120"/>
+                <HBox spacing="8" styleClass="action-bar">
+                  <TextField fx:id="protectedBranchInput" promptText="%gui.profile.protected.prompt" HBox.hgrow="ALWAYS" onAction="#onAddProtectedBranch"/>
+                  <Button text="%gui.button.add" onAction="#onAddProtectedBranch">
+                    <graphic><Icon fx:value="plus"/></graphic>
+                  </Button>
+                  <Button fx:id="removeProtectedBranchButton" text="%gui.button.remove.selected" onAction="#onRemoveProtectedBranch">
+                    <graphic><Icon fx:value="trash"/></graphic>
+                  </Button>
+                </HBox>
+              </VBox>
+            </Tab>
+            <Tab fx:id="sandboxImageTab" text="%gui.sandbox.image">
+              <ScrollPane fitToWidth="true" styleClass="usage-scroll">
+                <VBox spacing="10" styleClass="page">
+                  <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                  <Label text="%gui.profile.title" styleClass="section-title"/>
+                  <HBox spacing="10" alignment="BASELINE_LEFT">
+                    <Label fx:id="profileNameLabel" text=""/>
+                    <Label fx:id="profileVersionLabel" text="" styleClass="section-help"/>
+                  </HBox>
+                  <Label fx:id="profilePackLabel" text="" styleClass="mono,section-help"/>
+                  <Label text="%gui.profile.help" wrapText="true" styleClass="section-help"/>
+                  <Separator/>
+                  <Label text="%gui.nav.toolchain" styleClass="section-title"/>
+                  <Label text="%gui.toolchain.help" wrapText="true" styleClass="section-help"/>
+                  <VBox fx:id="toolchainBox" spacing="6"/>
+                  <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                    <Button fx:id="rebuildImageButton" text="%gui.toolchain.rebuild" onAction="#onSaveAndRebuild" styleClass="primary">
+                      <graphic><Icon fx:value="hammer"/></graphic>
+                    </Button>
+                    <Button text="%gui.sandbox.rebuildconfig" onAction="#onRebuildConfig">
+                      <graphic><Icon fx:value="settings"/></graphic>
+                    </Button>
+                    <ProgressIndicator fx:id="toolchainProgress" prefWidth="18" prefHeight="18" visible="false" managed="false"/>
+                    <Label fx:id="toolchainStatusLabel" text="" wrapText="true" styleClass="status-label"/>
+                  </HBox>
+                  <Label text="%gui.toolchain.sessions" wrapText="true" styleClass="section-help"/>
+                </VBox>
+              </ScrollPane>
+            </Tab>
+            <Tab fx:id="sandboxResourcesTab" text="%gui.sandbox.resources">
               <VBox spacing="10" styleClass="page">
                 <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
                 <Label text="%resources.header" styleClass="section-title"/>
@@ -278,309 +330,119 @@
             </Tab>
           </TabPane>
         </Tab>
-        <!--
-          Egress: what was refused, then what is allowed. The two were separate rail items, but adding a domain is
-          what you do about a refusal, so they are one page and the refusals come first.
-        -->
-        <Tab fx:id="egressTab" text="%gui.nav.egress">
-          <VBox spacing="10" styleClass="page">
-            <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
-            <Label text="%gui.nav.traffic" styleClass="section-title"/>
-            <Label text="%gui.traffic.help" wrapText="true" styleClass="section-help"/>
-            <TableView fx:id="blockedTable" VBox.vgrow="ALWAYS" prefHeight="180">
-              <columns>
-                <TableColumn fx:id="blockedHostColumn" text="%gui.traffic.col.host" prefWidth="320"/>
-                <TableColumn fx:id="blockedStatusColumn" text="%gui.traffic.col.status" prefWidth="80"/>
-                <TableColumn fx:id="blockedCountColumn" text="%gui.traffic.col.count" prefWidth="80"/>
-              </columns>
-            </TableView>
-            <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
-              <Button fx:id="allowBlockedButton" text="%gui.traffic.allow.button" onAction="#onAllowBlocked" styleClass="primary">
-                <graphic><Icon fx:value="shield-check"/></graphic>
-              </Button>
-              <Button text="%gui.button.refresh" onAction="#onRefreshBlocked">
-                <graphic><Icon fx:value="refresh"/></graphic>
-              </Button>
-              <Button fx:id="followBlockedButton" text="%gui.traffic.follow" onAction="#onFollowBlocked">
-                <graphic><Icon fx:value="eye"/></graphic>
-              </Button>
-              <Button fx:id="stopBlockedButton" text="%gui.traffic.stop" onAction="#onStopBlocked">
-                <graphic><Icon fx:value="stop"/></graphic>
-              </Button>
-              <Label fx:id="blockedStatusLabel" text="" styleClass="section-help"/>
-            </HBox>
-            <Separator/>
-            <Label text="%gui.nav.domains" styleClass="section-title"/>
-            <Label text="%gui.domains.help" wrapText="true" styleClass="section-help"/>
-            <TableView fx:id="domainTable" VBox.vgrow="ALWAYS" prefHeight="220">
-              <columns>
-                <TableColumn fx:id="domainColumn" text="%gui.domains.col.domain" prefWidth="260"/>
-                <TableColumn fx:id="domainSourceColumn" text="%gui.domains.col.source" prefWidth="170"/>
-                <TableColumn fx:id="domainNoteColumn" text="%gui.domains.col.note" prefWidth="200"/>
-              </columns>
-            </TableView>
-            <HBox spacing="8" styleClass="action-bar">
-              <TextField fx:id="domainInput" promptText="example.com" HBox.hgrow="ALWAYS" onAction="#onAddDomain"/>
-              <Button text="%gui.button.add" onAction="#onAddDomain" styleClass="primary">
-                <graphic><Icon fx:value="plus"/></graphic>
-              </Button>
-              <Button fx:id="removeDomainButton" text="%gui.button.remove.selected" onAction="#onRemoveDomain">
-                <graphic><Icon fx:value="trash"/></graphic>
-              </Button>
-              <Button text="%gui.domains.reload" onAction="#onReloadProxy">
-                <graphic><Icon fx:value="refresh"/></graphic>
-              </Button>
-            </HBox>
-          </VBox>
-        </Tab>
-        <Tab fx:id="chatTab" text="%gui.nav.chat">
-          <fx:include fx:id="chat" source="chat.fxml"/>
-        </Tab>
-        <Tab fx:id="askTab" text="%gui.nav.ask">
-          <fx:include fx:id="ask" source="chat.fxml"/>
-        </Tab>
-        <!--
-          Setup: one scrolling page, read top to bottom the way a sandbox is decided. The profile first, as a line
-          of context with no buttons (refresh and rebuild-config live in the toolbar and on the Sandbox tab); then
-          what is copied in, what is baked into the image, and which branches deliveries keep off. Ticking a
-          toolchain saves it: the only pending state the page knows is "the image has not been rebuilt yet".
-        -->
-        <Tab fx:id="setupTab" text="%gui.nav.setup">
-          <ScrollPane fitToWidth="true" styleClass="usage-scroll">
-            <VBox spacing="10" styleClass="page">
-              <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
-              <Label text="%gui.profile.title" styleClass="section-title"/>
-              <HBox spacing="10" alignment="BASELINE_LEFT">
-                <Label fx:id="profileNameLabel" text=""/>
-                <Label fx:id="profileVersionLabel" text="" styleClass="section-help"/>
-              </HBox>
-              <Label fx:id="profilePackLabel" text="" styleClass="mono,section-help"/>
-              <Label text="%gui.profile.help" wrapText="true" styleClass="section-help"/>
 
-              <Separator/>
-              <Label text="%gui.nav.repos" styleClass="section-title"/>
-              <Label text="%gui.repos.help" wrapText="true" styleClass="section-help"/>
-              <TableView fx:id="repoTable" prefHeight="150">
-                <columns>
-                  <TableColumn fx:id="repoPathColumn" text="%gui.repos.col.path" prefWidth="380"/>
-                  <TableColumn fx:id="repoMountColumn" text="%gui.repos.col.mount" prefWidth="140"/>
-                  <TableColumn fx:id="repoHistoryColumn" text="%gui.repos.col.history" prefWidth="100"/>
-                </columns>
-              </TableView>
-              <HBox spacing="8" styleClass="action-bar">
-                <Button text="%gui.repos.add" onAction="#onAddRepo" styleClass="primary">
-                  <graphic><Icon fx:value="plus"/></graphic>
-                </Button>
-                <Button fx:id="removeRepoButton" text="%gui.button.remove.selected" onAction="#onRemoveRepo">
-                  <graphic><Icon fx:value="trash"/></graphic>
-                </Button>
-              </HBox>
-
-              <Separator/>
-              <Label text="%gui.nav.toolchain" styleClass="section-title"/>
-              <Label text="%gui.toolchain.help" wrapText="true" styleClass="section-help"/>
-              <VBox fx:id="toolchainBox" spacing="6"/>
-              <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
-                <Button fx:id="rebuildImageButton" text="%gui.toolchain.rebuild" onAction="#onSaveAndRebuild" styleClass="primary">
-                  <graphic><Icon fx:value="hammer"/></graphic>
-                </Button>
-                <ProgressIndicator fx:id="toolchainProgress" prefWidth="18" prefHeight="18" visible="false" managed="false"/>
-                <Label fx:id="toolchainStatusLabel" text="" wrapText="true" styleClass="status-label"/>
-              </HBox>
-              <Label text="%gui.toolchain.sessions" wrapText="true" styleClass="section-help"/>
-
-              <Separator/>
-              <Label text="%gui.profile.protected" styleClass="section-title"/>
-              <Label text="%gui.profile.protected.help" wrapText="true" styleClass="section-help"/>
-              <ListView fx:id="protectedBranchesList" prefHeight="110"/>
-              <HBox spacing="8" styleClass="action-bar">
-                <TextField fx:id="protectedBranchInput" promptText="%gui.profile.protected.prompt" HBox.hgrow="ALWAYS" onAction="#onAddProtectedBranch"/>
-                <Button text="%gui.button.add" onAction="#onAddProtectedBranch">
-                  <graphic><Icon fx:value="plus"/></graphic>
-                </Button>
-                <Button fx:id="removeProtectedBranchButton" text="%gui.button.remove.selected" onAction="#onRemoveProtectedBranch">
-                  <graphic><Icon fx:value="trash"/></graphic>
-                </Button>
-              </HBox>
-            </VBox>
-          </ScrollPane>
-        </Tab>
-        <!--
-          Skills: the list on the left, one skill's SKILL.md in the editor on the right. The tick in the first
-          column is the whole of «active» — a skill that is off stays where it is, it is only kept out of the
-          agents' skills directories. The page says which agents take skills at all, since not every one does.
-        -->
-        <Tab fx:id="skillsTab" text="%gui.nav.skills">
-          <VBox spacing="10" styleClass="page">
-            <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
-            <Label text="%gui.skills.help" wrapText="true" styleClass="section-help"/>
-            <Label fx:id="skillsAgentsLabel" text="" wrapText="true" styleClass="section-help"/>
-            <SplitPane dividerPositions="0.4" VBox.vgrow="ALWAYS">
-              <VBox spacing="8">
-                <TableView fx:id="skillTable" VBox.vgrow="ALWAYS">
+        <!-- 2. Active sandbox: Access (Egress, Gateway) -->
+        <Tab fx:id="accessTab" text="%gui.nav.access">
+          <TabPane fx:id="accessTabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab fx:id="egressTab" text="%gui.nav.egress">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.nav.traffic" styleClass="section-title"/>
+                <Label text="%gui.traffic.help" wrapText="true" styleClass="section-help"/>
+                <TableView fx:id="blockedTable" VBox.vgrow="ALWAYS" prefHeight="180">
                   <columns>
-                    <TableColumn fx:id="skillEnabledColumn" text="%gui.skills.col.active" prefWidth="70"/>
-                    <TableColumn fx:id="skillNameColumn" text="%gui.skills.col.name" prefWidth="150"/>
-                    <TableColumn fx:id="skillDescriptionColumn" text="%gui.skills.col.description" prefWidth="240"/>
+                    <TableColumn fx:id="blockedHostColumn" text="%gui.traffic.col.host" prefWidth="320"/>
+                    <TableColumn fx:id="blockedStatusColumn" text="%gui.traffic.col.status" prefWidth="80"/>
+                    <TableColumn fx:id="blockedCountColumn" text="%gui.traffic.col.count" prefWidth="80"/>
+                  </columns>
+                </TableView>
+                <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                  <Button fx:id="allowBlockedButton" text="%gui.traffic.allow.button" onAction="#onAllowBlocked" styleClass="primary">
+                    <graphic><Icon fx:value="shield-check"/></graphic>
+                  </Button>
+                  <Button text="%gui.button.refresh" onAction="#onRefreshBlocked">
+                    <graphic><Icon fx:value="refresh"/></graphic>
+                  </Button>
+                  <Button fx:id="followBlockedButton" text="%gui.traffic.follow" onAction="#onFollowBlocked">
+                    <graphic><Icon fx:value="eye"/></graphic>
+                  </Button>
+                  <Button fx:id="stopBlockedButton" text="%gui.traffic.stop" onAction="#onStopBlocked">
+                    <graphic><Icon fx:value="stop"/></graphic>
+                  </Button>
+                  <Label fx:id="blockedStatusLabel" text="" styleClass="section-help"/>
+                </HBox>
+                <Separator/>
+                <Label text="%gui.nav.domains" styleClass="section-title"/>
+                <Label text="%gui.domains.help" wrapText="true" styleClass="section-help"/>
+                <TableView fx:id="domainTable" VBox.vgrow="ALWAYS" prefHeight="220">
+                  <columns>
+                    <TableColumn fx:id="domainColumn" text="%gui.domains.col.domain" prefWidth="260"/>
+                    <TableColumn fx:id="domainSourceColumn" text="%gui.domains.col.source" prefWidth="170"/>
+                    <TableColumn fx:id="domainNoteColumn" text="%gui.domains.col.note" prefWidth="200"/>
                   </columns>
                 </TableView>
                 <HBox spacing="8" styleClass="action-bar">
-                  <Button text="%gui.skills.new" onAction="#onNewSkill" styleClass="primary">
+                  <TextField fx:id="domainInput" promptText="example.com" HBox.hgrow="ALWAYS" onAction="#onAddDomain"/>
+                  <Button text="%gui.button.add" onAction="#onAddDomain" styleClass="primary">
                     <graphic><Icon fx:value="plus"/></graphic>
                   </Button>
-                  <Button fx:id="removeSkillButton" text="%gui.button.remove.selected" onAction="#onRemoveSkill">
+                  <Button fx:id="removeDomainButton" text="%gui.button.remove.selected" onAction="#onRemoveDomain">
                     <graphic><Icon fx:value="trash"/></graphic>
                   </Button>
-                  <Button text="%gui.button.refresh" onAction="#onRefreshSkills">
+                  <Button text="%gui.domains.reload" onAction="#onReloadProxy">
                     <graphic><Icon fx:value="refresh"/></graphic>
                   </Button>
                 </HBox>
               </VBox>
-              <BorderPane>
-                <top>
-                  <HBox spacing="8" alignment="CENTER_LEFT" styleClass="editor-header">
-                    <padding><Insets top="8" right="10" bottom="8" left="12"/></padding>
-                    <Label fx:id="skillNameLabel" text="%gui.skills.none" styleClass="section-title"/>
-                    <Label fx:id="skillStatusLabel" text="" styleClass="section-help"/>
-                    <Region HBox.hgrow="ALWAYS"/>
-                    <Button fx:id="skillDiscardButton" text="%gui.files.discard" onAction="#onDiscardSkill">
-                      <graphic><Icon fx:value="undo"/></graphic>
-                    </Button>
-                    <Button fx:id="skillSaveButton" text="%gui.files.save" onAction="#onSaveSkill" styleClass="primary">
-                      <graphic><Icon fx:value="save"/></graphic>
-                      <tooltip><Tooltip text="%gui.files.save.tooltip"/></tooltip>
-                    </Button>
-                  </HBox>
-                </top>
-                <center>
-                  <!-- Wrapped: a skill is prose with a line per sentence, and a horizontal scrollbar under it
-                       would hide the end of every line the agent actually reads. -->
-                  <TextArea fx:id="skillEditor" styleClass="mono" wrapText="true" promptText="%gui.skills.editor.prompt"/>
-                </center>
-                <bottom>
-                  <VBox spacing="4">
-                    <padding><Insets top="8" right="12" bottom="4" left="12"/></padding>
-                    <Label fx:id="skillProblemLabel" text="" wrapText="true" styleClass="status-warn" visible="false" managed="false"/>
-                    <Label text="%gui.skills.effect" wrapText="true" styleClass="hint"/>
-                  </VBox>
-                </bottom>
-              </BorderPane>
-            </SplitPane>
-          </VBox>
-        </Tab>
-        <!--
-          Syntax colours: the languages on the left, one .syntax file in the editor on the right, and under it the
-          colours it gives — a few lines coloured by the rules as they are being written, so the effect of a change
-          is seen without saving and opening a file of that language. The colours themselves are the theme's; a
-          language only says which words and markers are what.
-        -->
-        <Tab fx:id="syntaxTab" text="%gui.nav.syntax">
-          <VBox spacing="10" styleClass="page">
-            <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
-            <Label text="%gui.syntax.help" wrapText="true" styleClass="section-help"/>
-            <Label fx:id="syntaxDirLabel" text="" wrapText="true" styleClass="mono,section-help"/>
-            <SplitPane dividerPositions="0.4" VBox.vgrow="ALWAYS">
-              <VBox spacing="8">
-                <TableView fx:id="languageTable" VBox.vgrow="ALWAYS">
-                  <columns>
-                    <TableColumn fx:id="languageNameColumn" text="%gui.syntax.col.name" prefWidth="140"/>
-                    <TableColumn fx:id="languageFilesColumn" text="%gui.syntax.col.files" prefWidth="170"/>
-                    <TableColumn fx:id="languageSourceColumn" text="%gui.syntax.col.source" prefWidth="110"/>
-                  </columns>
-                </TableView>
-                <HBox spacing="8" styleClass="action-bar">
-                  <Button text="%gui.syntax.new" onAction="#onNewLanguage" styleClass="primary">
+            </Tab>
+            <Tab fx:id="gatewayTab" text="%gui.nav.gateway">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                  <Button text="%gui.gateway.add.button" onAction="#onAddSystem" styleClass="primary">
                     <graphic><Icon fx:value="plus"/></graphic>
                   </Button>
-                  <Button fx:id="removeLanguageButton" text="%gui.syntax.remove" onAction="#onRemoveLanguage">
+                  <Button fx:id="removeSystemButton" text="%gui.gateway.remove.button" onAction="#onRemoveSystem">
                     <graphic><Icon fx:value="trash"/></graphic>
-                    <tooltip><Tooltip text="%gui.syntax.remove.tooltip"/></tooltip>
                   </Button>
-                  <Button text="%gui.button.refresh" onAction="#onRefreshLanguages">
+                  <Separator orientation="VERTICAL"/>
+                  <Button text="%gui.gateway.status.button" onAction="#onGatewayStatus">
+                    <graphic><Icon fx:value="info"/></graphic>
+                  </Button>
+                  <Button text="%gui.gateway.restart" onAction="#onGatewayRestart">
+                    <graphic><Icon fx:value="play"/></graphic>
+                  </Button>
+                  <Button text="%gui.gateway.rebuild" onAction="#onGatewayRebuild">
+                    <graphic><Icon fx:value="hammer"/></graphic>
+                  </Button>
+                  <Button text="%gui.button.refresh" onAction="#onRefreshGateway">
                     <graphic><Icon fx:value="refresh"/></graphic>
                   </Button>
                 </HBox>
-              </VBox>
-              <BorderPane>
-                <top>
-                  <HBox spacing="8" alignment="CENTER_LEFT" styleClass="editor-header">
-                    <padding><Insets top="8" right="10" bottom="8" left="12"/></padding>
-                    <Label fx:id="languageNameLabel" text="%gui.syntax.none" styleClass="section-title"/>
-                    <Label fx:id="languageStatusLabel" text="" styleClass="section-help"/>
-                    <Region HBox.hgrow="ALWAYS"/>
-                    <Button fx:id="languageDiscardButton" text="%gui.files.discard" onAction="#onDiscardLanguage">
-                      <graphic><Icon fx:value="undo"/></graphic>
-                    </Button>
-                    <Button fx:id="languageSaveButton" text="%gui.files.save" onAction="#onSaveLanguage" styleClass="primary">
-                      <graphic><Icon fx:value="save"/></graphic>
-                      <tooltip><Tooltip text="%gui.files.save.tooltip"/></tooltip>
-                    </Button>
-                  </HBox>
-                </top>
-                <center>
-                  <TextArea fx:id="languageEditor" styleClass="mono" promptText="%gui.syntax.editor.prompt"/>
-                </center>
-                <bottom>
-                  <VBox spacing="4">
-                    <padding><Insets top="8" right="12" bottom="4" left="12"/></padding>
-                    <Label fx:id="languageProblemLabel" text="" wrapText="true" styleClass="status-warn" visible="false" managed="false"/>
-                    <Label text="%gui.syntax.preview" styleClass="section-help"/>
-                    <StackPane fx:id="languagePreviewBox" prefHeight="150" minHeight="150" styleClass="code-preview"/>
-                    <Label text="%gui.syntax.effect" wrapText="true" styleClass="hint"/>
+                <!-- Master-detail split avoids nesting a TabPane inside the Access TabPane. -->
+                <SplitPane dividerPositions="0.26" VBox.vgrow="ALWAYS">
+                  <VBox spacing="6">
+                    <padding><Insets top="6" right="6" bottom="6" left="6"/></padding>
+                    <Label text="%gui.gateway.systems" styleClass="section-title"/>
+                    <ListView fx:id="gatewayList" VBox.vgrow="ALWAYS"/>
                   </VBox>
-                </bottom>
-              </BorderPane>
-            </SplitPane>
-          </VBox>
+                  <StackPane fx:id="gatewayDetailBox">
+                    <Label fx:id="gatewayEmptyLabel" text="%gui.gateway.pick" wrapText="true" styleClass="section-help"/>
+                  </StackPane>
+                </SplitPane>
+                <Label fx:id="gatewayStatusLabel" text="" wrapText="true" styleClass="mono,section-help"/>
+                <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                  <Label fx:id="gatewayCertLabel" text="" styleClass="status-label"/>
+                  <Button text="%gui.gateway.cert.renew" onAction="#onRenewCert">
+                    <graphic><Icon fx:value="key"/></graphic>
+                  </Button>
+                </HBox>
+                <Label text="%gui.gateway.plugins" styleClass="section-title"/>
+                <ListView fx:id="pluginList" prefHeight="84"/>
+                <HBox spacing="8" styleClass="action-bar">
+                  <Button text="%gui.gateway.plugin.install" onAction="#onInstallPlugin">
+                    <graphic><Icon fx:value="package"/></graphic>
+                  </Button>
+                </HBox>
+              </VBox>
+            </Tab>
+          </TabPane>
         </Tab>
-        <!-- «On your machine»: the page itself is HostPane, built in code and put in here by the controller. -->
-        <Tab fx:id="hostTab" text="%gui.nav.host">
-          <fx:include fx:id="host" source="host.fxml"/>
-        </Tab>
-        <Tab fx:id="gatewayTab" text="%gui.nav.gateway">
-          <VBox spacing="10" styleClass="page">
-            <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
-            <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
-              <Button text="%gui.gateway.add.button" onAction="#onAddSystem" styleClass="primary">
-                <graphic><Icon fx:value="plus"/></graphic>
-              </Button>
-              <Button fx:id="removeSystemButton" text="%gui.gateway.remove.button" onAction="#onRemoveSystem">
-                <graphic><Icon fx:value="trash"/></graphic>
-              </Button>
-              <Separator orientation="VERTICAL"/>
-              <Button text="%gui.gateway.status.button" onAction="#onGatewayStatus">
-                <graphic><Icon fx:value="info"/></graphic>
-              </Button>
-              <Button text="%gui.gateway.restart" onAction="#onGatewayRestart">
-                <graphic><Icon fx:value="play"/></graphic>
-              </Button>
-              <Button text="%gui.gateway.rebuild" onAction="#onGatewayRebuild">
-                <graphic><Icon fx:value="hammer"/></graphic>
-              </Button>
-              <Button text="%gui.button.refresh" onAction="#onRefreshGateway">
-                <graphic><Icon fx:value="refresh"/></graphic>
-              </Button>
-            </HBox>
-            <TabPane fx:id="gatewayTabs" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS"/>
-            <Label fx:id="gatewayStatusLabel" text="" wrapText="true" styleClass="mono,section-help"/>
-            <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
-              <Label fx:id="gatewayCertLabel" text="" styleClass="status-label"/>
-              <Button text="%gui.gateway.cert.renew" onAction="#onRenewCert">
-                <graphic><Icon fx:value="key"/></graphic>
-              </Button>
-            </HBox>
-            <Label text="%gui.gateway.plugins" styleClass="section-title"/>
-            <ListView fx:id="pluginList" prefHeight="90"/>
-            <HBox spacing="8" styleClass="action-bar">
-              <Button text="%gui.gateway.plugin.install" onAction="#onInstallPlugin">
-                <graphic><Icon fx:value="package"/></graphic>
-              </Button>
-            </HBox>
-          </VBox>
-        </Tab>
+
+        <!-- 2. Active sandbox: Agents (Accounts & models, Skills, Usage) -->
         <Tab fx:id="agentsTab" text="%gui.nav.agents">
           <TabPane fx:id="agentsTabs" tabClosingPolicy="UNAVAILABLE">
-            <Tab text="%gui.agents.tab.agents">
+            <Tab fx:id="agentsListTab" text="%gui.agents.tab.accounts">
               <VBox spacing="10" styleClass="page">
                 <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
                 <Label text="%gui.agents.help" wrapText="true" styleClass="section-help"/>
@@ -614,6 +476,62 @@
                 </HBox>
               </VBox>
             </Tab>
+            <Tab fx:id="skillsTab" text="%gui.nav.skills">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.skills.help" wrapText="true" styleClass="section-help"/>
+                <Label fx:id="skillsAgentsLabel" text="" wrapText="true" styleClass="section-help"/>
+                <SplitPane dividerPositions="0.4" VBox.vgrow="ALWAYS">
+                  <VBox spacing="8">
+                    <TableView fx:id="skillTable" VBox.vgrow="ALWAYS">
+                      <columns>
+                        <TableColumn fx:id="skillEnabledColumn" text="%gui.skills.col.active" prefWidth="70"/>
+                        <TableColumn fx:id="skillNameColumn" text="%gui.skills.col.name" prefWidth="150"/>
+                        <TableColumn fx:id="skillDescriptionColumn" text="%gui.skills.col.description" prefWidth="240"/>
+                      </columns>
+                    </TableView>
+                    <HBox spacing="8" styleClass="action-bar">
+                      <Button text="%gui.skills.new" onAction="#onNewSkill" styleClass="primary">
+                        <graphic><Icon fx:value="plus"/></graphic>
+                      </Button>
+                      <Button fx:id="removeSkillButton" text="%gui.button.remove.selected" onAction="#onRemoveSkill">
+                        <graphic><Icon fx:value="trash"/></graphic>
+                      </Button>
+                      <Button text="%gui.button.refresh" onAction="#onRefreshSkills">
+                        <graphic><Icon fx:value="refresh"/></graphic>
+                      </Button>
+                    </HBox>
+                  </VBox>
+                  <BorderPane>
+                    <top>
+                      <HBox spacing="8" alignment="CENTER_LEFT" styleClass="editor-header">
+                        <padding><Insets top="8" right="10" bottom="8" left="12"/></padding>
+                        <Label fx:id="skillNameLabel" text="%gui.skills.none" styleClass="section-title"/>
+                        <Label fx:id="skillStatusLabel" text="" styleClass="section-help"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Button fx:id="skillDiscardButton" text="%gui.files.discard" onAction="#onDiscardSkill">
+                          <graphic><Icon fx:value="undo"/></graphic>
+                        </Button>
+                        <Button fx:id="skillSaveButton" text="%gui.files.save" onAction="#onSaveSkill" styleClass="primary">
+                          <graphic><Icon fx:value="save"/></graphic>
+                          <tooltip><Tooltip text="%gui.files.save.tooltip"/></tooltip>
+                        </Button>
+                      </HBox>
+                    </top>
+                    <center>
+                      <TextArea fx:id="skillEditor" styleClass="mono" wrapText="true" promptText="%gui.skills.editor.prompt"/>
+                    </center>
+                    <bottom>
+                      <VBox spacing="4">
+                        <padding><Insets top="8" right="12" bottom="4" left="12"/></padding>
+                        <Label fx:id="skillProblemLabel" text="" wrapText="true" styleClass="status-warn" visible="false" managed="false"/>
+                        <Label text="%gui.skills.effect" wrapText="true" styleClass="hint"/>
+                      </VBox>
+                    </bottom>
+                  </BorderPane>
+                </SplitPane>
+              </VBox>
+            </Tab>
             <Tab fx:id="usageTab" text="%gui.usage.tab">
               <VBox spacing="10" styleClass="page">
                 <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
@@ -631,6 +549,82 @@
                     <padding><Insets top="2" right="8" bottom="2" left="2"/></padding>
                   </VBox>
                 </ScrollPane>
+              </VBox>
+            </Tab>
+          </TabPane>
+        </Tab>
+
+        <!-- 3. Global app settings: Settings (Appearance, Syntax colours) -->
+        <Tab fx:id="settingsTab" text="%gui.nav.settings">
+          <TabPane fx:id="settingsTabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab fx:id="generalSettingsTab" text="%gui.settings.general">
+              <VBox spacing="12" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.settings.general.help" wrapText="true" styleClass="section-help"/>
+                <Label text="%gui.settings.theme.title" styleClass="section-title"/>
+                <HBox spacing="14" alignment="CENTER_LEFT">
+                  <RadioButton fx:id="themeLightRadio" text="%gui.settings.theme.light" onAction="#onChooseLightTheme"/>
+                  <RadioButton fx:id="themeDarkRadio" text="%gui.settings.theme.dark" onAction="#onChooseDarkTheme"/>
+                </HBox>
+              </VBox>
+            </Tab>
+            <Tab fx:id="syntaxTab" text="%gui.nav.syntax">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.syntax.help" wrapText="true" styleClass="section-help"/>
+                <Label fx:id="syntaxDirLabel" text="" wrapText="true" styleClass="mono,section-help"/>
+                <SplitPane dividerPositions="0.4" VBox.vgrow="ALWAYS">
+                  <VBox spacing="8">
+                    <TableView fx:id="languageTable" VBox.vgrow="ALWAYS">
+                      <columns>
+                        <TableColumn fx:id="languageNameColumn" text="%gui.syntax.col.name" prefWidth="140"/>
+                        <TableColumn fx:id="languageFilesColumn" text="%gui.syntax.col.files" prefWidth="170"/>
+                        <TableColumn fx:id="languageSourceColumn" text="%gui.syntax.col.source" prefWidth="110"/>
+                      </columns>
+                    </TableView>
+                    <HBox spacing="8" styleClass="action-bar">
+                      <Button text="%gui.syntax.new" onAction="#onNewLanguage" styleClass="primary">
+                        <graphic><Icon fx:value="plus"/></graphic>
+                      </Button>
+                      <Button fx:id="removeLanguageButton" text="%gui.syntax.remove" onAction="#onRemoveLanguage">
+                        <graphic><Icon fx:value="trash"/></graphic>
+                        <tooltip><Tooltip text="%gui.syntax.remove.tooltip"/></tooltip>
+                      </Button>
+                      <Button text="%gui.button.refresh" onAction="#onRefreshLanguages">
+                        <graphic><Icon fx:value="refresh"/></graphic>
+                      </Button>
+                    </HBox>
+                  </VBox>
+                  <BorderPane>
+                    <top>
+                      <HBox spacing="8" alignment="CENTER_LEFT" styleClass="editor-header">
+                        <padding><Insets top="8" right="10" bottom="8" left="12"/></padding>
+                        <Label fx:id="languageNameLabel" text="%gui.syntax.none" styleClass="section-title"/>
+                        <Label fx:id="languageStatusLabel" text="" styleClass="section-help"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Button fx:id="languageDiscardButton" text="%gui.files.discard" onAction="#onDiscardLanguage">
+                          <graphic><Icon fx:value="undo"/></graphic>
+                        </Button>
+                        <Button fx:id="languageSaveButton" text="%gui.files.save" onAction="#onSaveLanguage" styleClass="primary">
+                          <graphic><Icon fx:value="save"/></graphic>
+                          <tooltip><Tooltip text="%gui.files.save.tooltip"/></tooltip>
+                        </Button>
+                      </HBox>
+                    </top>
+                    <center>
+                      <TextArea fx:id="languageEditor" styleClass="mono" promptText="%gui.syntax.editor.prompt"/>
+                    </center>
+                    <bottom>
+                      <VBox spacing="4">
+                        <padding><Insets top="8" right="12" bottom="4" left="12"/></padding>
+                        <Label fx:id="languageProblemLabel" text="" wrapText="true" styleClass="status-warn" visible="false" managed="false"/>
+                        <Label text="%gui.syntax.preview" styleClass="section-help"/>
+                        <StackPane fx:id="languagePreviewBox" prefHeight="150" minHeight="150" styleClass="code-preview"/>
+                        <Label text="%gui.syntax.effect" wrapText="true" styleClass="hint"/>
+                      </VBox>
+                    </bottom>
+                  </BorderPane>
+                </SplitPane>
               </VBox>
             </Tab>
           </TabPane>

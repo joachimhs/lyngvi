@@ -19,10 +19,12 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
@@ -132,32 +134,41 @@ public final class MainController {
     @FXML private MenuButton helpMenu;
     @FXML private Button themeToggleButton;
     // nav rail
-    @FXML private ToggleButton navSandbox;
-    @FXML private ToggleButton navEgress;
     @FXML private ToggleButton navChat;
     @FXML private ProgressIndicator navChatSpinner;
     @FXML private Label navChatDoneBadge;
     @FXML private Label navChatErrorBadge;
     @FXML private ToggleButton navAsk;
-    @FXML private ToggleButton navSetup;
-    @FXML private ToggleButton navGateway;
-    @FXML private ToggleButton navAgents;
-    @FXML private ToggleButton navSkills;
     @FXML private ToggleButton navHost;
-    @FXML private ToggleButton navSyntax;
+    @FXML private ToggleButton navSandbox;
+    @FXML private ToggleButton navAccess;
+    @FXML private ToggleButton navAgents;
+    @FXML private ToggleButton navSettings;
     // content
     @FXML private SplitPane contentSplit;
     @FXML private TabPane mainTabs;
-    @FXML private Tab sandboxTab;
-    @FXML private Tab egressTab;
     @FXML private Tab chatTab;
     @FXML private Tab askTab;
-    @FXML private Tab setupTab;
+    @FXML private Tab hostTab;
+    @FXML private Tab sandboxTab;
+    @FXML private TabPane sandboxTabs;
+    @FXML private Tab sandboxRunTab;
+    @FXML private Tab sandboxReposTab;
+    @FXML private Tab sandboxImageTab;
+    @FXML private Tab sandboxResourcesTab;
+    @FXML private Tab accessTab;
+    @FXML private TabPane accessTabs;
+    @FXML private Tab egressTab;
     @FXML private Tab gatewayTab;
     @FXML private Tab agentsTab;
+    @FXML private Tab agentsListTab;
     @FXML private Tab skillsTab;
-    @FXML private Tab hostTab;
+    @FXML private Tab settingsTab;
+    @FXML private TabPane settingsTabs;
+    @FXML private Tab generalSettingsTab;
     @FXML private Tab syntaxTab;
+    @FXML private RadioButton themeLightRadio;
+    @FXML private RadioButton themeDarkRadio;
     @FXML private HostController hostController;
     @FXML private ChatController chatController;
     @FXML private ChatController askController;
@@ -232,7 +243,9 @@ public final class MainController {
     @FXML private ProgressIndicator toolchainProgress;
     @FXML private Label toolchainStatusLabel;
     // gateway
-    @FXML private TabPane gatewayTabs;
+    @FXML private ListView<GatewayInstanceInfo> gatewayList;
+    @FXML private StackPane gatewayDetailBox;
+    @FXML private Label gatewayEmptyLabel;
     @FXML private Button removeSystemButton;
     @FXML private Label gatewayStatusLabel;
     @FXML private Label gatewayCertLabel;
@@ -320,6 +333,9 @@ public final class MainController {
         // sandbox since the last time this menu was looked at.
         sandboxSwitcher.setOnShowing(e -> buildSandboxMenu());
         versionButton.setText("v" + Version.current());
+        ToggleGroup themeGroup = new ToggleGroup();
+        themeLightRadio.setToggleGroup(themeGroup);
+        themeDarkRadio.setToggleGroup(themeGroup);
         showTheme(s.settings().theme());
         s.ctx().addListener(() -> s.async().onUi(this::onSandboxChanged));
         onSandboxChanged();
@@ -449,9 +465,14 @@ public final class MainController {
 
     private void setupNavRail() {
         ToggleGroup group = new ToggleGroup();
-        Map<ToggleButton, Tab> map = Map.of(navSandbox, sandboxTab, navEgress, egressTab, navChat, chatTab, navAsk, askTab,
-                navSetup, setupTab, navGateway, gatewayTab, navAgents, agentsTab, navSkills, skillsTab,
-                navHost, hostTab, navSyntax, syntaxTab);
+        Map<ToggleButton, Tab> map = Map.of(
+                navChat, chatTab,
+                navAsk, askTab,
+                navHost, hostTab,
+                navSandbox, sandboxTab,
+                navAccess, accessTab,
+                navAgents, agentsTab,
+                navSettings, settingsTab);
         map.forEach((btn, tab) -> {
             btn.setToggleGroup(group);
             btn.selectedProperty().addListener((o, a, v) -> { if (v) mainTabs.getSelectionModel().select(tab); });
@@ -459,14 +480,21 @@ public final class MainController {
         mainTabs.getSelectionModel().selectedItemProperty().addListener((o, a, tab) -> {
             map.forEach((btn, t) -> { if (t == tab) btn.setSelected(true); });
             if (tab == chatTab) s.sessions().refresh();
-            if (tab == egressTab) { s.config().refreshBlocked(); s.config().refreshDomains(); }
-            if (tab == agentsTab) s.agents().refresh();
-            if (tab == gatewayTab) s.gateway().refresh();
-            if (tab == sandboxTab) s.stack().refresh();
-            if (tab == skillsTab) s.skills().refresh();
             // Read without fetching: opening a page must not reach the network. «Fetch» on the page does that.
             if (tab == hostTab) s.hostGit().refresh(false);
-            if (tab == syntaxTab) refreshLanguages();
+            if (tab == sandboxTab) s.stack().refresh();
+            if (tab == accessTab) refreshSelectedAccessTab();
+            if (tab == agentsTab) refreshSelectedAgentsTab();
+            if (tab == settingsTab && settingsTabs.getSelectionModel().getSelectedItem() == syntaxTab) refreshLanguages();
+        });
+        accessTabs.getSelectionModel().selectedItemProperty().addListener((o, a, sub) -> {
+            if (mainTabs.getSelectionModel().getSelectedItem() == accessTab) refreshSelectedAccessTab();
+        });
+        agentsTabs.getSelectionModel().selectedItemProperty().addListener((o, a, sub) -> {
+            if (mainTabs.getSelectionModel().getSelectedItem() == agentsTab) refreshSelectedAgentsTab();
+        });
+        settingsTabs.getSelectionModel().selectedItemProperty().addListener((o, a, sub) -> {
+            if (sub == syntaxTab) refreshLanguages();
         });
         navChat.setSelected(true);
         // Each rail item is an icon over a one-word label. Without the label the rail still looks deliberate —
@@ -481,6 +509,19 @@ public final class MainController {
         }
         s.sessions().activity().addListener(() -> s.async().onUi(this::updateChatBadges));
         updateChatBadges();
+    }
+
+    private void refreshSelectedAccessTab() {
+        Tab sub = accessTabs.getSelectionModel().getSelectedItem();
+        if (sub == egressTab) { s.config().refreshBlocked(); s.config().refreshDomains(); }
+        if (sub == gatewayTab) s.gateway().refresh();
+    }
+
+    private void refreshSelectedAgentsTab() {
+        Tab sub = agentsTabs.getSelectionModel().getSelectedItem();
+        if (sub == agentsListTab) s.agents().refresh();
+        if (sub == skillsTab) s.skills().refresh();
+        if (sub == usageTab) onRefreshUsage();
     }
 
     private void updateChatBadges() {
@@ -608,11 +649,23 @@ public final class MainController {
         s.config().toolchains().addListener((javafx.collections.ListChangeListener<String>) c -> renderToolchains());
         protectedBranchesList.setItems(s.config().protectedBranches());
         removeProtectedBranchButton.disableProperty().bind(protectedBranchesList.getSelectionModel().selectedItemProperty().isNull());
-        s.gateway().instances().addListener((javafx.collections.ListChangeListener<GatewayInstanceInfo>) c -> renderGatewayTabs());
+        gatewayList.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(GatewayInstanceInfo item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    setText(item.id() + "  ·  " + item.status());
+                }
+            }
+        });
+        gatewayList.getSelectionModel().selectedItemProperty().addListener((o, a, item) -> showGatewayDetail(item));
+        s.gateway().instances().addListener((javafx.collections.ListChangeListener<GatewayInstanceInfo>) c -> renderGatewayList());
         s.gateway().plugins().addListener((javafx.collections.ListChangeListener<no.syntakserror.lyngvi.core.contract.GatewayPluginInfo>) c ->
                 pluginList.getItems().setAll(s.gateway().plugins().stream().map(p -> p.error() != null ? p.source() + "  ✗ " + p.error()
                         : p.type() + "  " + p.label() + "  (" + p.source() + ")").toList()));
-        removeSystemButton.disableProperty().bind(gatewayTabs.getSelectionModel().selectedItemProperty().isNull());
+        removeSystemButton.disableProperty().bind(gatewayList.getSelectionModel().selectedItemProperty().isNull());
     }
 
     // ---- skills ----
@@ -1028,7 +1081,6 @@ public final class MainController {
         usageBox.getChildren().add(usagePane);
         usagePane.show(null);
         usageAgentChoice.getSelectionModel().selectedItemProperty().addListener((o, a, id) -> loadUsage(id));
-        agentsTabs.getSelectionModel().selectedItemProperty().addListener((o, a, tab) -> { if (tab == usageTab) onRefreshUsage(); });
         s.agents().agents().addListener((javafx.collections.ListChangeListener<AgentInfo>) c -> updateUsageAgents());
     }
 
@@ -1148,9 +1200,9 @@ public final class MainController {
         // sandbox's name would be a lie about where a delivery would land.
         s.hostGit().clear();
         clearSkillEditor();
-        // Every page here belongs to a sandbox — except the syntax colours, which are the user's own and the same
-        // in every sandbox, so that one stays open when none is.
-        for (Tab t : List.of(sandboxTab, egressTab, chatTab, askTab, setupTab, gatewayTab, agentsTab, skillsTab, hostTab)) t.setDisable(!open);
+        // Every page here belongs to a sandbox — except Settings (appearance and syntax colours), which are the
+        // user's own and the same in every sandbox, so that one stays open when none is.
+        for (Tab t : List.of(chatTab, askTab, hostTab, sandboxTab, accessTab, agentsTab)) t.setDisable(!open);
         if (!open) return;
         s.settings().setSandboxDir(dir.orElseThrow());
         s.settings().addRecentSandbox(dir.orElseThrow());
@@ -1363,7 +1415,19 @@ public final class MainController {
 
     /** The theme is one setting for the whole application, so every open window turns with the one that was asked. */
     @FXML private void onToggleTheme() {
-        Settings.Theme next = s.settings().theme() == Settings.Theme.DARK ? Settings.Theme.LIGHT : Settings.Theme.DARK;
+        applyTheme(s.settings().theme() == Settings.Theme.DARK ? Settings.Theme.LIGHT : Settings.Theme.DARK);
+    }
+
+    @FXML private void onChooseLightTheme() {
+        applyTheme(Settings.Theme.LIGHT);
+    }
+
+    @FXML private void onChooseDarkTheme() {
+        applyTheme(Settings.Theme.DARK);
+    }
+
+    private void applyTheme(Settings.Theme next) {
+        if (s.settings().theme() == next) return;
         s.settings().setTheme(next);
         s.settings().save();
         for (MainWindow w : MainWindow.open()) {
@@ -1375,6 +1439,8 @@ public final class MainController {
     /** Puts the icon of the theme the button would switch to on it: a sun while dark, a moon while light. */
     private void showTheme(Settings.Theme theme) {
         themeToggleButton.setGraphic(Icon.of(theme == Settings.Theme.DARK ? "sun" : "moon"));
+        if (themeLightRadio != null) themeLightRadio.setSelected(theme == Settings.Theme.LIGHT);
+        if (themeDarkRadio != null) themeDarkRadio.setSelected(theme == Settings.Theme.DARK);
     }
 
     @FXML private void onShowWelcome() {
@@ -1721,17 +1787,31 @@ public final class MainController {
 
     // ---- gateway ----
 
-    private void renderGatewayTabs() {
-        String selected = gatewayTabs.getSelectionModel().getSelectedItem() == null ? null : gatewayTabs.getSelectionModel().getSelectedItem().getText();
-        gatewayTabs.getTabs().clear();
-        for (GatewayInstanceInfo i : s.gateway().instances()) {
-            var plugin = s.gateway().pluginFor(i.plugin());
-            Tab t = new Tab(i.id(), new GatewayPane(s.gateway(), b, i, plugin == null ? null : plugin.hostService()));
-            t.setClosable(false);
-            gatewayTabs.getTabs().add(t);
-            if (i.id().equals(selected)) gatewayTabs.getSelectionModel().select(t);
+    private void renderGatewayList() {
+        GatewayInstanceInfo prev = gatewayList.getSelectionModel().getSelectedItem();
+        String selectedId = prev == null ? null : prev.id();
+        List<GatewayInstanceInfo> instances = List.copyOf(s.gateway().instances());
+        gatewayList.getItems().setAll(instances);
+        GatewayInstanceInfo match = instances.stream()
+                .filter(i -> i.id().equals(selectedId)).findFirst()
+                .orElse(instances.isEmpty() ? null : instances.getFirst());
+        if (match != null) {
+            gatewayList.getSelectionModel().select(match);
+            showGatewayDetail(match);
+        } else {
+            showGatewayDetail(null);
         }
-        gatewayStatusLabel.setText(s.gateway().instances().isEmpty() ? m.get("gui.gateway.none") : "");
+        gatewayStatusLabel.setText(instances.isEmpty() ? m.get("gui.gateway.none") : "");
+    }
+
+    private void showGatewayDetail(GatewayInstanceInfo info) {
+        if (info == null) {
+            gatewayDetailBox.getChildren().setAll(gatewayEmptyLabel);
+            return;
+        }
+        var plugin = s.gateway().pluginFor(info.plugin());
+        GatewayPane pane = new GatewayPane(s.gateway(), b, info, plugin == null ? null : plugin.hostService());
+        gatewayDetailBox.getChildren().setAll(pane);
     }
 
     @FXML private void onAddSystem() {
@@ -1743,10 +1823,10 @@ public final class MainController {
     }
 
     @FXML private void onRemoveSystem() {
-        Tab t = gatewayTabs.getSelectionModel().getSelectedItem();
-        if (t == null) return;
-        if (dialogs.confirm(m.get("gui.gateway.remove.title"), m.get("gui.gateway.remove.text", t.getText()), m.get("gui.button.remove"))) {
-            s.gateway().removeInstance(t.getText());
+        GatewayInstanceInfo sel = gatewayList.getSelectionModel().getSelectedItem();
+        if (sel == null) return;
+        if (dialogs.confirm(m.get("gui.gateway.remove.title"), m.get("gui.gateway.remove.text", sel.id()), m.get("gui.button.remove"))) {
+            s.gateway().removeInstance(sel.id());
         }
     }
 
