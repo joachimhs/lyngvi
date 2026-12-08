@@ -111,6 +111,8 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
             String id = agent.getValue() == null ? null : agent.getValue().id();
             model.getItems().setAll(ModelChoices.dropdown(offered.get(),
                     id == null ? List.of() : settings.favouriteModels(id), wanted, groups));
+            // An empty catalogue is not «cannot answer»: no model is sent and the agent uses its own.
+            model.setPromptText(b.getString(offered.get().isEmpty() ? "gui.session.new.model.none" : "gui.session.new.model.auto"));
             model.setValue(model.getItems().stream().filter(c -> c.id().equals(wanted)).findFirst().orElse(null));
         };
         Button browseModels = new Button();

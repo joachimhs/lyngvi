@@ -17,7 +17,7 @@ class AgentEventTest {
                 AgentEvent.toolStart("t1", "write_file", "/work/x"),
                 AgentEvent.toolEnd("t1", "ok", false),
                 AgentEvent.notice("warn", "context compacted"),
-                AgentEvent.usage(10, 20, 0, 0, null, 30L, 200000L),
+                AgentEvent.usage(10, 20, 0, 0, null, 30L, 200000L, 1250L),
                 AgentEvent.error("X", "boom"),
                 AgentEvent.done("end_turn"));
 

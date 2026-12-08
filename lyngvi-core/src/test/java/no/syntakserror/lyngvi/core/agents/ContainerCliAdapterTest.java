@@ -1,12 +1,14 @@
 package no.syntakserror.lyngvi.core.agents;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import no.syntakserror.lyngvi.core.api.SandboxException;
 import no.syntakserror.lyngvi.core.ask.AgentContext;
 import no.syntakserror.lyngvi.core.ask.AgentDescriptor;
 import no.syntakserror.lyngvi.core.ask.AgentEvent;
@@ -72,6 +74,54 @@ class ContainerCliAdapterTest {
         assertThat(cmd).doesNotContain("--session-id");
     }
 
+    /**
+     * Claude Code has no {@code models} subcommand, so the catalogue is read from two places at once: the
+     * aliases {@code --model} accepts, which the CLI answers for itself in print mode, and the account's own
+     * models from the API. The declared four stay in front of both — they carry the curated labels and the
+     * default, and they keep working on a plan that cannot run everything the API lists.
+     */
+    @Test
+    void claudeKeepsTheDeclaredAliasesInFrontOfTheAliasesAndModelsItReads(@TempDir Path tmp) throws Exception {
+        FakeRunner runner = new FakeRunner().ok("podman run",
+                "sonnet\nopus\nhaiku\nfable\nbest\nopusplan\nclaude-opus-5  Claude Opus 5\nclaude-sonnet-5  Claude Sonnet 5\n");
+        ClaudeCodeAdapter adapter = new ClaudeCodeAdapter(AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json")), context(tmp, runner));
+
+        List<Model> models = adapter.models(true);
+
+        assertThat(models).extracting(Model::id)
+                .startsWith("sonnet", "opus", "fable", "haiku")
+                .contains("best", "opusplan", "claude-opus-5", "claude-sonnet-5");
+        // The four that were declared are not listed twice, whatever the CLI calls them.
+        assertThat(models).extracting(Model::id).doesNotHaveDuplicates();
+        assertThat(models).filteredOn(Model::isDefault).extracting(Model::id).containsExactly("sonnet");
+        assertThat(models).filteredOn(m -> m.id().equals("sonnet")).extracting(Model::label).containsExactly("Claude Sonnet (latest)");
+        assertThat(models).filteredOn(m -> m.id().equals("claude-opus-5")).extracting(Model::label).containsExactly("Claude Opus 5");
+        // An alias carries no label of its own, and is offered under its own name rather than silently dropped.
+        assertThat(models).filteredOn(m -> m.id().equals("opusplan")).extracting(Model::label).containsExactly("opusplan");
+    }
+
+    /**
+     * Both halves of the listing have to hold. The CLI half must come first and must not need a credential —
+     * it is what makes the picker useful before a login and without network. The API half reaches the network
+     * itself rather than through the CLI, so it has to stay inside the agent's own egress (a host missing from
+     * {@code egress} is a proxy denial the user reads as «no models»), and it has to find the credential
+     * whichever mode the sandbox was logged in with, because the mode is the user's choice.
+     */
+    @Test
+    void claudeModelsListingAsksTheCliFirstAndThenStaysInsideTheDeclaredEgress() {
+        AgentDescriptor d = AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json"));
+        String cmd = String.join(" ", d.commands().get("models"));
+
+        assertThat(cmd.indexOf("/model")).isGreaterThanOrEqualTo(0).isLessThan(cmd.indexOf("api.anthropic.com"));
+        assertThat(d.egress()).contains("api.anthropic.com");
+        assertThat(cmd).contains("https://api.anthropic.com/");
+        assertThat(cmd).contains("ANTHROPIC_API_KEY").contains("CLAUDE_CODE_OAUTH_TOKEN").contains(".credentials.json");
+        // No credential is not a failure: the aliases are already out, and the API half gives up quietly.
+        assertThat(cmd).contains("exit 0");
+        // 'default' is Lyngvi sending no model at all, so offering it as a model would be a second name for that.
+        assertThat(cmd).contains("grep -vx 'default'");
+    }
+
     @Test
     void opencodeOmitsTheSessionFlagOnTheFirstTurn(@TempDir Path tmp) throws Exception {
         FakeRunner runner = new FakeRunner().ok("podman exec", "");
@@ -82,6 +132,33 @@ class ContainerCliAdapterTest {
 
         assertThat(runner.calls().get(0)).containsSequence("opencode", "run", "--format", "json", "--auto", "--model", "sonnet").doesNotContain("--session");
         assertThat(runner.calls().get(1)).containsSequence("--session", "ses_01");
+    }
+
+    @Test
+    void opencodePassesAttachmentsWithFileFlag(@TempDir Path tmp) throws Exception {
+        FakeRunner runner = new FakeRunner().ok("podman exec", "");
+        AgentContext ctx = context(tmp, runner);
+        OpenCodeAdapter adapter = new OpenCodeAdapter(AgentDescriptor.read(REPO_AGENTS.resolve("opencode/agent.json")), ctx);
+        Path promptFile = Files.writeString(tmp.resolve("prompt.txt"), "what is in this image?");
+        AskRequest req = new AskRequest("s1", tmp, "lyngvi-sb-s1", "lyngvi-sb-s1-work", "img", List.of(), null,
+                "lmstudio/qwen4-35b-a3b", promptFile, List.of("/work/_attachments/a.png", "/work/_attachments/b.jpg"), false);
+
+        adapter.ask(req, e -> {}).waitFor();
+
+        assertThat(runner.calls().getFirst())
+                .containsSequence("--file", "/work/_attachments/a.png", "--file", "/work/_attachments/b.jpg");
+
+        // An older sandbox's agent.json without {attachments:--file} still receives --file for each attachment.
+        Path legacyDir = Files.createDirectories(tmp.resolve("legacy-opencode"));
+        Files.writeString(legacyDir.resolve("agent.json"), """
+                {"id":"opencode","label":"OpenCode","egress":[],"auth":{"modes":["subscription"]},
+                 "commands":{"ask":["opencode","run","--format","json","--auto","{model:--model}","{session:|--session}"]}}
+                """);
+        OpenCodeAdapter legacy = new OpenCodeAdapter(AgentDescriptor.read(legacyDir.resolve("agent.json")), ctx);
+        legacy.ask(req, e -> {}).waitFor();
+
+        assertThat(runner.calls().getLast())
+                .containsSequence("--file", "/work/_attachments/a.png", "--file", "/work/_attachments/b.jpg");
     }
 
     @Test
@@ -126,14 +203,14 @@ class ContainerCliAdapterTest {
 
     @Test
     void loginRunsAnInteractiveContainerWithTheStateMountedAndTheProxy(@TempDir Path tmp) throws Exception {
-        FakeRunner runner = new FakeRunner();
+        FakeRunner runner = new FakeRunner().ok("podman image exists", "");
         AgentContext ctx = context(tmp, runner);
         ClaudeCodeAdapter claude = new ClaudeCodeAdapter(AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json")), ctx);
 
         int exit = claude.login("subscription", line -> {});
 
         assertThat(exit).isZero();
-        List<String> cmd = runner.calls().getFirst();
+        List<String> cmd = runner.calls().getLast();
         assertThat(cmd).startsWith("podman", "run", "--rm", "-it");
         assertThat(cmd).containsSequence("--network", "sb_internal");
         assertThat(cmd).contains(ctx.paths().agentState("claude-code") + ":/home/agent/.claude:rw,z");
@@ -237,13 +314,52 @@ class ContainerCliAdapterTest {
 
     @Test
     void loginCommandIsTheInteractiveArgvAndEmptyForEnvFileModes(@TempDir Path tmp) throws Exception {
-        AgentContext ctx = context(tmp, new FakeRunner());
+        AgentContext ctx = context(tmp, new FakeRunner().ok("podman image exists", ""));
         ClaudeCodeAdapter claude = new ClaudeCodeAdapter(AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json")), ctx);
         assertThat(claude.loginCommand("subscription")).isPresent().get().satisfies(cmd -> {
             assertThat(cmd).startsWith("podman", "run", "--rm", "-it");
             assertThat(cmd).contains("localhost/lyngvi-claude-code:2.0.0-M7");
         });
         assertThat(claude.loginCommand("api-key")).isEmpty();
+    }
+
+    /**
+     * An unbuilt image is a registry reference to podman: {@code localhost/lyngvi-<agent>} becomes a host to pull
+     * from, and the login — which runs in a terminal window of its own — dies on a TLS handshake against
+     * {@code localhost:443}. The login must say what is actually missing instead.
+     */
+    @Test
+    void loginSaysTheImageIsNotBuiltInsteadOfLettingPodmanLookForARegistry(@TempDir Path tmp) throws Exception {
+        FakeRunner runner = new FakeRunner().on("podman image exists", 1, "", "");
+        ClaudeCodeAdapter claude = new ClaudeCodeAdapter(AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json")), context(tmp, runner));
+
+        assertThatThrownBy(() -> claude.loginCommand("subscription"))
+                .isInstanceOf(SandboxException.class)
+                .hasMessageContaining("localhost/lyngvi-claude-code:2.0.0-M7")
+                .hasMessageContaining("setup.sh build");
+        assertThat(runner.calls()).noneSatisfy(c -> assertThat(c).startsWith("podman", "run"));
+    }
+
+    /**
+     * An agent whose CLI could not be pinned ships with REPLACE-ME placeholders so the image build fails loudly
+     * rather than installing an arbitrary binary into the sandbox. No build will ever produce that image, so
+     * «run setup.sh build» would be the wrong advice: the placeholders are what is missing.
+     */
+    @Test
+    void loginForAnAgentWithAnUnpinnedCliPointsAtThePlaceholdersAndTheProbe(@TempDir Path tmp) throws Exception {
+        AgentContext ctx = context(tmp, new FakeRunner().on("podman image exists", 1, "", ""));
+        Path dir = Files.createDirectories(ctx.paths().agents().resolve("unpinned"));
+        Files.writeString(dir.resolve("agent.json"), """
+                {"id":"unpinned","label":"Unpinned","egress":[],"pinnedCli":"REPLACE-ME",
+                 "auth":{"modes":["subscription"]},
+                 "commands":{"login":{"subscription":["unpinned","auth","login"]}}}""");
+
+        AgentDescriptor descriptor = AgentDescriptor.read(dir.resolve("agent.json"));
+
+        assertThatThrownBy(() -> new DeclarativeCliAdapter(descriptor, ctx).loginCommand("subscription"))
+                .isInstanceOf(SandboxException.class)
+                .hasMessageContaining("REPLACE-ME")
+                .hasMessageContaining("scripts/probe-unpinned.sh");
     }
 
     @Test
@@ -314,11 +430,11 @@ class ContainerCliAdapterTest {
     void oneOffContainersReachTheDevelopersOwnMachineOnLinux(@TempDir Path tmp) throws Exception {
         AgentDescriptor descriptor = AgentDescriptor.read(REPO_AGENTS.resolve("opencode/agent.json"));
 
-        List<String> onLinux = new OpenCodeAdapter(descriptor, context(tmp, new FakeRunner(), Platform.Os.LINUX))
+        List<String> onLinux = new OpenCodeAdapter(descriptor, context(tmp, new FakeRunner().ok("podman image exists", ""), Platform.Os.LINUX))
                 .loginCommand("subscription").orElseThrow();
 
         assertThat(onLinux).containsSequence("--add-host", "host.containers.internal:host-gateway");
-        assertThat(new OpenCodeAdapter(descriptor, context(tmp, new FakeRunner())).loginCommand("subscription").orElseThrow())
+        assertThat(new OpenCodeAdapter(descriptor, context(tmp, new FakeRunner().ok("podman image exists", ""))).loginCommand("subscription").orElseThrow())
                 .doesNotContain("host.containers.internal:host-gateway");
     }
 }

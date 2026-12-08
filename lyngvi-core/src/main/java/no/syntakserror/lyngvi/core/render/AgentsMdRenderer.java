@@ -15,13 +15,27 @@ final class AgentsMdRenderer {
 
     private AgentsMdRenderer() {}
 
+    /** Every enabled agent's section: the sandbox's own copy, for the human to read. */
     static String render(RenderInputs in) {
+        return render(in, null);
+    }
+
+    /**
+     * With {@code agentId} set, only that agent's section is included — which is what a session is given.
+     *
+     * <p>The shared file addresses each enabled agent in turn, so an agent reading it is told it is the
+     * other two as well («You are Claude Code…», «You are OpenCode…»). That is wrong for every agent, and
+     * for one of them it is fatal: with those sections present, Antigravity's backend refuses the turn with
+     * RESOURCE_EXHAUSTED, and removing them is the difference between an answer and a refusal.
+     */
+    static String render(RenderInputs in, String agentId) {
         String template = InPlace.read(in.paths().agentsMdTemplate());
-        String out = template.replace("{{GATEWAY_SECTION}}", gatewaySection(in.manifest()));
+        String out = template.replace("{{GATEWAY_SECTION}}", gatewaySection(in.manifest(), in.profile().gateway().allowWrite()));
         out = replaceSection(out, "{{TOOLCHAIN_SECTION}}", toolchainSection(in));
         out = replaceSection(out, "{{PROFILE_SECTION}}", concat(in.config().profilePack().resolve("AGENTS.md.d")));
         StringBuilder agentSections = new StringBuilder();
         for (AgentDescriptor a : in.agents()) {
+            if (agentId != null && !a.id().equals(agentId)) continue;
             agentSections.append(concat(a.dir().resolve("AGENTS.d")));
         }
         out = replaceSection(out, "{{AGENT_SECTION}}", agentSections.toString());
@@ -46,16 +60,32 @@ final class AgentsMdRenderer {
     }
 
     static String gatewaySection(Manifest manifest) {
+        return gatewaySection(manifest, java.util.List.of());
+    }
+
+    static String gatewaySection(Manifest manifest, java.util.List<String> allowWrite) {
         if (manifest.instances().isEmpty()) {
             return "No internal systems are configured in this sandbox.";
         }
+        boolean anyWrite = manifest.instances().stream().anyMatch(i -> i.canWrite() && allowWrite.contains(i.id()));
         StringBuilder sb = new StringBuilder();
-        sb.append("The gateway gives read-only access to the systems below. Use the direct URL or the\n")
+        sb.append(anyWrite
+                ? "The gateway gives access to the systems below (read-only unless marked read/write). Use the direct URL or the\n"
+                : "The gateway gives read-only access to the systems below. Use the direct URL or the\n")
           .append("environment variable; the gateway adds authentication. Only allowlisted resources\n")
           .append("are available: a 403 means the human must allow the item first.\n\n");
         for (Instance i : manifest.instances()) {
+            boolean write = i.canWrite() && allowWrite.contains(i.id());
             sb.append("- **").append(i.label()).append("** (`").append(i.id()).append("`): http://")
-              .append(i.hostname()).append(" or `$").append(i.urlEnvName()).append("`\n");
+              .append(i.hostname()).append(" or `$").append(i.urlEnvName()).append("`");
+            if ("mysql".equals(i.plugin())) {
+                sb.append(" — MySQL HTTP API (`GET /tables`, `GET /tables/{table}`, `GET /tables/{table}/rows`, `GET /query?sql=SELECT+...`");
+                if (write) sb.append(", `POST /execute` [read/write]");
+                sb.append(")");
+            } else if (write) {
+                sb.append(" (read/write)");
+            }
+            sb.append('\n');
         }
         return sb.toString();
     }

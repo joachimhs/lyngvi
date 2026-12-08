@@ -481,6 +481,12 @@ class PureViewHelpersTest {
         assertThat(UsageFormatter.contextRatio(180_000L, 200_000L)).isEqualTo(0.9);
         Conversation.Usage u = new Conversation.Usage(10, 20, 5, 0, 0.5, 30L, 200_000L);
         assertThat(UsageFormatter.summary(u)).isEqualTo("in 10 · out 20 · cache 5 · $0.50 · context 30 / 200.0k (0%)");
+        Conversation.Usage timed = new Conversation.Usage(10, 85, 0, 0, null, null, null, 2000L);
+        assertThat(UsageFormatter.summary(timed)).isEqualTo("in 10 · out 85 · 42.5 tok/s");
+        assertThat(UsageFormatter.tokensPerSecond(250, 2000L)).isEqualTo("125 tok/s");
+        assertThat(UsageFormatter.tokensPerSecond(0, 2000L)).isEmpty();
+        assertThat(UsageFormatter.tokensPerSecond(50, null)).isEmpty();
+        assertThat(UsageFormatter.tokensPerSecond(50, 0L)).isEmpty();
         assertThat(UsageFormatter.summary(null)).isEmpty();
     }
 

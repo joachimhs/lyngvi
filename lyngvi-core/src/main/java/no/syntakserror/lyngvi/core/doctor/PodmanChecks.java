@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import no.syntakserror.lyngvi.core.api.Sandbox;
 import no.syntakserror.lyngvi.core.api.StackService;
+import no.syntakserror.lyngvi.core.ask.AgentDescriptor;
 import no.syntakserror.lyngvi.core.config.Paths;
 import no.syntakserror.lyngvi.core.gateway.ManifestIo;
 import no.syntakserror.lyngvi.gateway.api.Manifest;
@@ -84,7 +85,13 @@ public final class PodmanChecks {
     }
 
     private static Check generated(Paths p) {
-        List<Path> outputs = List.of(p.containerfile(), p.compose(), p.squidConf(), p.allowedDomains(), p.gatewayHosts(), p.agentsMd());
+        List<Path> outputs = new ArrayList<>(List.of(p.containerfile(), p.compose(), p.squidConf(), p.allowedDomains(),
+                p.gatewayHosts(), p.agentsMd()));
+        // An agent's rendered Containerfile is a generated file like any other, and the one most likely to be
+        // stale: it is the only one with a per-agent source that a human edits directly.
+        for (AgentDescriptor agent : AgentDescriptor.readAll(p.agents())) {
+            if (agent.hasImage()) outputs.add(p.agentContainerfile(agent.id()));
+        }
         List<String> missing = new ArrayList<>();
         for (Path o : outputs) {
             if (!Files.isRegularFile(o)) missing.add(p.root().relativize(o).toString());

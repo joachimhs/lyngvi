@@ -34,6 +34,7 @@ import no.syntakserror.lyngvi.core.ask.Suggestion;
 import no.syntakserror.lyngvi.core.config.DotEnv;
 import no.syntakserror.lyngvi.core.runtime.Platform;
 import no.syntakserror.lyngvi.core.runtime.Runner;
+import no.syntakserror.lyngvi.core.stack.Podman;
 
 /**
  * Base for agents that are command-line tools inside the session's container: the
@@ -42,11 +43,12 @@ import no.syntakserror.lyngvi.core.runtime.Runner;
  *
  * <p>Template placeholders: {@code {model:--model}} expands to {@code --model <m>} when a
  * model is set; {@code {session:A|B}} expands to {@code A <new uuid>} on the first turn and
- * {@code B <agentSessionId>} afterwards (an empty side expands to nothing).
+ * {@code B <agentSessionId>} afterwards (an empty side expands to nothing);
+ * {@code {attachments:--file}} expands to {@code --file <path>} for each attachment.
  */
 public abstract class ContainerCliAdapter implements AgentAdapter {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(model|session):([^}]*)}");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(model|session|attachments):([^}]*)}");
     private static final Pattern ANSI = Pattern.compile("\\x1B\\[[0-9;]*[a-zA-Z]");
     /** {@code provider/model}, {@code model:tag} and plain names; an id starts and ends alphanumeric, so a heading like {@code Anthropic:} is not one. */
     private static final Pattern MODEL_ID = Pattern.compile("[A-Za-z0-9][\\w.:+@/-]*[A-Za-z0-9]|[A-Za-z0-9]");
@@ -91,6 +93,16 @@ public abstract class ContainerCliAdapter implements AgentAdapter {
                 if (model != null && !model.isBlank()) {
                     out.add(m.group(2));
                     out.add(model);
+                }
+            } else if (m.group(1).equals("attachments")) {
+                String flag = m.group(2);
+                if (req.attachments() != null && !flag.isBlank()) {
+                    for (String path : req.attachments()) {
+                        if (path != null && !path.isBlank()) {
+                            out.add(flag);
+                            out.add(path);
+                        }
+                    }
                 }
             } else {
                 String[] sides = m.group(2).split("\\|", -1);
@@ -364,7 +376,36 @@ public abstract class ContainerCliAdapter implements AgentAdapter {
         if (ctx.subnetPrefix() == null) {
             throw new SandboxException(ErrorCode.VALIDATION_FAILED, "Run 'setup.sh rebuild-config' before logging in (no network yet)");
         }
+        requireImage(image());
         return Optional.of(oneOff(loginCmd, true));
+    }
+
+    /** The agent's own image for the version this sandbox runs. */
+    private String image() {
+        return StackService.agentImage(descriptor.id()).replace(no.syntakserror.lyngvi.core.version.Version.current().toString(), ctx.version());
+    }
+
+    /**
+     * Fails when the agent's image is not built, before the login command is handed out. Podman reads an unknown
+     * {@code localhost/...} reference as a registry to pull from, so without this the login ends in
+     * {@code pinging container registry localhost: connect: connection refused} — an error about a registry that
+     * does not exist, for an image that was simply never built. Worse, the login runs in a terminal window of its
+     * own, so that is all the human ever sees. The hint has to come from here, because this is where the agent and
+     * its Containerfile are known. The model catalogue does not check: it falls back to the declared models.
+     */
+    private void requireImage(String image) {
+        if (new Podman(ctx.runner(), ctx.paths().root()).imageExists(image)) return;
+        String hint = "run 'setup.sh build' (the agent must be listed in profile.json agents.enabled)";
+        if ("REPLACE-ME".equals(descriptor.pinnedCli())) {
+            // An agent whose CLI could not be pinned ships with placeholders on purpose, so that the image build
+            // fails rather than installing an arbitrary version. Then no build will produce this image.
+            hint = "agents/" + descriptor.id() + "/image.Containerfile still has its REPLACE-ME placeholders, so no"
+                    + " image can be built; fill them in as 'verify' in agents/" + descriptor.id() + "/agent.json describes"
+                    + " (scripts/probe-" + descriptor.id() + ".sh)";
+        }
+        throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                "No image for '" + descriptor.id() + "': " + image + " is not built — " + hint,
+                Map.of("agent", descriptor.id(), "image", image));
     }
 
     /**
@@ -391,7 +432,7 @@ public abstract class ContainerCliAdapter implements AgentAdapter {
         if (descriptor.configDir() != null) {
             cmd.addAll(List.of("-v", state + ":" + descriptor.configDir() + ":rw,z"));
         }
-        cmd.add(StackService.agentImage(descriptor.id()).replace(no.syntakserror.lyngvi.core.version.Version.current().toString(), ctx.version()));
+        cmd.add(image());
         cmd.addAll(command);
         return cmd;
     }

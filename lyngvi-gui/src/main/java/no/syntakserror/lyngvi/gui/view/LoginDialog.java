@@ -41,14 +41,25 @@ public final class LoginDialog extends Dialog<Void> {
         Label code = new Label();
         code.getStyleClass().add("login-code");
         Label status = new Label();
-        javafx.animation.Timeline poll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(2), ev ->
-                agents.status(agentId, st -> {
-                    if (st.loggedIn()) {
-                        status.setText(b.getString("gui.agents.login.done") + (st.account() == null ? "" : " (" + st.account() + ")"));
-                        start.setDisable(false);
-                        stopPolling();
-                    }
-                })));
+        javafx.animation.Timeline poll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(2), ev -> {
+            // The login state is a file appearing in the sandbox, and an agent that writes its credential
+            // somewhere else leaves this dialog waiting for a login that has in fact already succeeded. So
+            // after a while it says which file it is waiting for, and lets the login be started again; it
+            // keeps polling, because a human at an OAuth page may simply be taking longer than that.
+            if (++polls == SLOW_POLLS) {
+                if (!watching.isBlank()) {
+                    output.appendText("\n\n" + b.getString("gui.agents.login.slow").replace("{0}", watching).replace("{1}", agentId));
+                }
+                start.setDisable(false);
+            }
+            agents.status(agentId, st -> {
+                if (st.loggedIn()) {
+                    status.setText(b.getString("gui.agents.login.done") + (st.account() == null ? "" : " (" + st.account() + ")"));
+                    start.setDisable(false);
+                    stopPolling();
+                }
+            });
+        }));
         poll.setCycleCount(javafx.animation.Animation.INDEFINITE);
         this.poll = poll;
         setOnHidden(ev -> stopPolling());
@@ -57,12 +68,18 @@ public final class LoginDialog extends Dialog<Void> {
             output.clear();
             links.getChildren().clear();
             code.setText("");
+            polls = 0;
+            watching = "";
             status.setText(b.getString("gui.agents.login.running"));
             // TUI logins (Claude Code, OpenCode) run in a terminal window; the dialog polls the login state.
             agents.loginInTerminal(agentId, mode.getValue(), opened -> {
                 if (opened) {
                     output.setText(b.getString("gui.agents.login.terminal"));
                     status.setText(b.getString("gui.agents.login.waiting"));
+                    agents.credentialFile(agentId, mode.getValue(), path -> {
+                        watching = path;
+                        if (!path.isBlank()) output.appendText("\n\n" + b.getString("gui.agents.login.watching").replace("{0}", path));
+                    });
                     poll.play();
                 } else {
                     streamLogin(agents, agentId, mode.getValue(), output, links, code, status, start, b);
@@ -75,7 +92,12 @@ public final class LoginDialog extends Dialog<Void> {
         getDialogPane().setPrefWidth(640);
     }
 
+    /** 45 polls of two seconds: long enough for an unhurried OAuth page, short enough to still be the same attempt. */
+    private static final int SLOW_POLLS = 45;
+
     private javafx.animation.Timeline poll;
+    private int polls;
+    private String watching = "";
 
     private void stopPolling() {
         if (poll != null) poll.stop();

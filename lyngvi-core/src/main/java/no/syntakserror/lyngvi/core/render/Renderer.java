@@ -45,6 +45,9 @@ public final class Renderer {
             InPlace.atomic(paths.compose(), ComposeRenderer.render(in, sandbox.platform()));
             written.add(rel(paths, paths.compose()));
             for (AgentDescriptor agent : in.agents()) {
+                // Bind-mounted into the session that runs this agent, so it is written in place.
+                Path md = paths.agentsMd(agent.id());
+                if (InPlace.write(md, AgentsMdRenderer.render(in, agent.id()))) written.add(rel(paths, md));
                 if (!agent.hasImage()) continue;
                 Path cf = paths.agentContainerfile(agent.id());
                 InPlace.atomic(cf, ContainerfileRenderer.renderAgent(in, agent));

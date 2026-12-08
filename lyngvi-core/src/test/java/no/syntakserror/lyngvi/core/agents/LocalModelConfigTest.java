@@ -70,18 +70,21 @@ class LocalModelConfigTest {
                 """);
         Files.writeString(state.resolve("models.json"), "[]");
 
-        assertThat(config.read(opencode()).models()).containsExactly("qwen-flash");
+        LocalModelConfig.Settings before = config.read(opencode());
+        assertThat(before.models()).containsExactly("qwen-flash");
+        assertThat(before.contextLengths()).containsEntry("qwen-flash", 262144);
 
         config.save(opencode(), new LocalModelConfig.Settings("lmstudio", "http://host.containers.internal:10240/v1",
-                List.of("qwen-flash", "qwen-coder")));
+                List.of("qwen-flash", "qwen-coder"), before.defaultContextLength(), before.contextLengths()));
 
         String written = Files.readString(file);
         assertThat(written).contains("\"theme\"").contains("sk-or-v1-abc");
         // the model that was already there keeps the fields this dialog knows nothing about
-        assertThat(written).contains("\"context\"").contains("262144");
+        assertThat(written).contains("Qwen Flash").contains("\"output\"").contains("16384").contains("\"context\"").contains("262144");
         LocalModelConfig.Settings after = config.read(opencode());
         assertThat(after.baseUrl()).isEqualTo("http://host.containers.internal:10240/v1");
         assertThat(after.models()).containsExactly("qwen-flash", "qwen-coder");
+        assertThat(after.contextLengths()).containsEntry("qwen-flash", 262144).doesNotContainKey("qwen-coder");
         // the catalogue was cached before the new model existed, so it must be re-read
         assertThat(state.resolve("models.json")).doesNotExist();
 
@@ -239,5 +242,82 @@ class LocalModelConfigTest {
 
         assertThatThrownBy(() -> config.read(AgentDescriptor.read(REPO_AGENTS.resolve("claude-code/agent.json"))))
                 .hasMessageContaining("no local model configuration");
+    }
+
+    @Test
+    void defaultContextLengthAppliesToModelsWithoutTheirOwnAndOverridesWin(@TempDir Path tmp) throws Exception {
+        AgentContext ctx = context(tmp, new FakeRunner());
+        LocalModelConfig config = new LocalModelConfig(ctx);
+        Path state = ctx.paths().agentState("opencode");
+        Path file = Files.createDirectories(state.resolve("config/opencode")).resolve("opencode.json");
+        Files.writeString(file, """
+                {"provider":{"lmstudio":{"options":{"baseURL":"http://host.containers.internal:1234/v1"},
+                  "models":{"qwen-flash":{"name":"Qwen Flash","limit":{"output":16384}}}}}}
+                """);
+
+        config.save(opencode(), new LocalModelConfig.Settings("lmstudio", "http://host.containers.internal:1234/v1",
+                List.of("qwen-flash", "qwen-coder"), 32768, Map.of("qwen-flash", 131072)));
+
+        String written = Files.readString(file);
+        assertThat(written).doesNotContain("defaultContextLength");
+        assertThat(written).contains("131072").contains("32768").contains("16384").contains("8192");
+
+        LocalModelConfig.Settings read = config.read(opencode());
+        assertThat(read.defaultContextLength()).isEqualTo(32768);
+        assertThat(read.contextLengths()).containsExactly(Map.entry("qwen-flash", 131072));
+        assertThat(read.effectiveContextLength("qwen-flash")).isEqualTo(131072);
+        assertThat(read.effectiveContextLength("qwen-coder")).isEqualTo(32768);
+
+        // raising the provider default updates models that inherit it, leaving explicit overrides untouched
+        config.save(opencode(), new LocalModelConfig.Settings("lmstudio", read.baseUrl(),
+                read.models(), 65536, read.contextLengths()));
+        assertThat(Files.readString(file)).contains("131072").contains("65536").doesNotContain("32768");
+
+        // clearing both removes limit altogether (OpenCode requires both context and output when limit is present)
+        config.save(opencode(), new LocalModelConfig.Settings("lmstudio", read.baseUrl(),
+                read.models(), null, Map.of()));
+        String cleared = Files.readString(file);
+        assertThat(cleared).doesNotContain("\"limit\"").doesNotContain("\"context\"");
+        assertThat(state.resolve("local-models.json")).doesNotExist();
+    }
+
+    @Test
+    void defaultOutputLimitStaysWithinContextAndCapsAt16k() {
+        assertThat(LocalModelConfig.defaultOutputLimit(100000)).isEqualTo(16384);
+        assertThat(LocalModelConfig.defaultOutputLimit(65536)).isEqualTo(16384);
+        assertThat(LocalModelConfig.defaultOutputLimit(32768)).isEqualTo(8192);
+        assertThat(LocalModelConfig.defaultOutputLimit(8192)).isEqualTo(2048);
+        assertThat(LocalModelConfig.defaultOutputLimit(4096)).isEqualTo(1024);
+    }
+
+    @Test
+    void ensureOutputLimitsRepairsModelsMissingLimitOutput(@TempDir Path tmp) throws Exception {
+        AgentContext ctx = context(tmp, new FakeRunner());
+        LocalModelConfig config = new LocalModelConfig(ctx);
+        Path file = Files.createDirectories(ctx.paths().agentState("opencode").resolve("config/opencode"))
+                .resolve("opencode.json");
+        Files.writeString(file, """
+                {"provider":{"lmstudio":{"options":{"baseURL":"http://host.containers.internal:1234/v1"},
+                  "models":{
+                    "m1":{"name":"m1","limit":{"context":100000}},
+                    "m2":{"name":"m2","limit":{"context":32768,"output":4096}}}}}}
+                """);
+
+        config.ensureOutputLimits(opencode());
+
+        String repaired = Files.readString(file);
+        assertThat(repaired).contains("100000").contains("16384").contains("4096");
+    }
+
+    @Test
+    void contextLengthParsingAcceptsBlankOrPositiveIntegers() {
+        assertThat(LocalModelConfig.parseContextLength(null)).isEmpty();
+        assertThat(LocalModelConfig.parseContextLength("")).isEmpty();
+        assertThat(LocalModelConfig.parseContextLength("   ")).isEmpty();
+        assertThat(LocalModelConfig.parseContextLength("32768")).contains(32768);
+        assertThat(LocalModelConfig.parseContextLength(" 131072 ")).contains(131072);
+        assertThatThrownBy(() -> LocalModelConfig.parseContextLength("0")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LocalModelConfig.parseContextLength("-4096")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LocalModelConfig.parseContextLength("32k")).isInstanceOf(IllegalArgumentException.class);
     }
 }

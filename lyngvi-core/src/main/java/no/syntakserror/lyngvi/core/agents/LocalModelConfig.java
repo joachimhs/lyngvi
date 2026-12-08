@@ -3,6 +3,7 @@ package no.syntakserror.lyngvi.core.agents;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URI;
@@ -11,8 +12,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import no.syntakserror.lyngvi.core.api.ErrorCode;
 import no.syntakserror.lyngvi.core.api.SandboxException;
@@ -33,13 +39,38 @@ import no.syntakserror.lyngvi.core.runtime.Runner;
  */
 public final class LocalModelConfig {
 
-    /** The provider as the user configured it: where the server is and which of its models the agent may use. */
-    public record Settings(String provider, String baseUrl, List<String> models) {
+    /**
+     * The provider as the user configured it: where the server is, which of its models the agent may use, an optional
+     * provider-level default context length (in tokens) applied to every model without its own, and any per-model
+     * context length overrides.
+     */
+    public record Settings(String provider, String baseUrl, List<String> models,
+                           Integer defaultContextLength, Map<String, Integer> contextLengths) {
+
+        public Settings(String provider, String baseUrl, List<String> models) {
+            this(provider, baseUrl, models, null, Map.of());
+        }
 
         public Settings {
             provider = provider == null ? "" : provider.strip();
             baseUrl = baseUrl == null ? "" : baseUrl.strip();
             models = models == null ? List.of() : models.stream().map(String::strip).filter(s -> !s.isEmpty()).distinct().toList();
+            if (defaultContextLength != null && defaultContextLength <= 0) defaultContextLength = null;
+            Map<String, Integer> cleaned = new LinkedHashMap<>();
+            if (contextLengths != null) {
+                for (Map.Entry<String, Integer> e : contextLengths.entrySet()) {
+                    if (e.getKey() == null || e.getValue() == null || e.getValue() <= 0) continue;
+                    String id = e.getKey().strip();
+                    if (models.contains(id)) cleaned.put(id, e.getValue());
+                }
+            }
+            contextLengths = Collections.unmodifiableMap(cleaned);
+        }
+
+        /** The context length written for {@code model}: its own override, or the provider default, or null. */
+        public Integer effectiveContextLength(String model) {
+            Integer own = contextLengths.get(model);
+            return own != null ? own : defaultContextLength;
         }
     }
 
@@ -83,11 +114,13 @@ public final class LocalModelConfig {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private static final String META_FILE = "local-models.json";
+    private static final int DEFAULT_OUTPUT_LIMIT = 16384;
     private static final Duration PROBE_TIMEOUT = Duration.ofMinutes(2);
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private static final Pattern PRIVATE_IPV4 = Pattern.compile(
             "(10|127)\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3}"
-            + "|169\\.254\\.\\d{1,3}\\.\\d{1,3}|172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}");
+                    + "|169\\.254\\.\\d{1,3}\\.\\d{1,3}|172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}");
 
     private final AgentContext ctx;
 
@@ -247,24 +280,127 @@ public final class LocalModelConfig {
         }
     }
 
+    /**
+     * Parses an optional context length in tokens. Blank text means «not set» ({@link Optional#empty()}); any other
+     * text must be a positive integer, otherwise {@link IllegalArgumentException} is thrown.
+     */
+    public static Optional<Integer> parseContextLength(String text) {
+        if (text == null || text.isBlank()) return Optional.empty();
+        String trimmed = text.strip();
+        try {
+            int n = Integer.parseInt(trimmed);
+            if (n <= 0) throw new IllegalArgumentException("Context length must be a positive integer: " + trimmed);
+            return Optional.of(n);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a valid context length: " + trimmed, e);
+        }
+    }
+
     /** The provider block as it stands, or the descriptor's default address and no models when there is none yet. */
     public Settings read(AgentDescriptor descriptor) {
         AgentDescriptor.LocalModels spec = spec(descriptor);
+        JsonNode meta = readTree(metaFile(descriptor)).filter(JsonNode::isObject).orElse(null);
+        Integer defaultContext = null;
+        Set<String> overrides = new HashSet<>();
+        if (meta != null) {
+            int d = meta.path("defaultContextLength").asInt(0);
+            if (d > 0) defaultContext = d;
+            JsonNode ov = meta.path("overrides");
+            if (ov.isArray()) {
+                for (JsonNode n : ov) {
+                    String id = n.asText("");
+                    if (!id.isBlank()) overrides.add(id);
+                }
+            }
+        }
         JsonNode provider = configFile(descriptor).flatMap(LocalModelConfig::readTree)
                 .map(root -> root.path("provider").path(spec.provider())).orElse(null);
         if (provider == null || !provider.isObject()) {
-            return new Settings(spec.provider(), spec.defaultBaseUrl(), List.of());
+            return new Settings(spec.provider(), spec.defaultBaseUrl(), List.of(), defaultContext, Map.of());
         }
         String baseUrl = provider.path("options").path("baseURL").asText(spec.defaultBaseUrl());
         List<String> models = new ArrayList<>();
-        provider.path("models").fieldNames().forEachRemaining(models::add);
-        return new Settings(spec.provider(), baseUrl, models);
+        Map<String, Integer> contextLengths = new LinkedHashMap<>();
+        Integer providerDefault = defaultContext;
+        provider.path("models").fields().forEachRemaining(entry -> {
+            String id = entry.getKey();
+            models.add(id);
+            int limitContext = entry.getValue().path("limit").path("context").asInt(0);
+            if (limitContext > 0) {
+                boolean isOverride = providerDefault == null
+                        || overrides.contains(id)
+                        || limitContext != providerDefault;
+                if (isOverride) contextLengths.put(id, limitContext);
+            }
+        });
+        return new Settings(spec.provider(), baseUrl, models, defaultContext, contextLengths);
+    }
+
+    /**
+     * Backfills missing {@code attachment} and {@code modalities} fields on already-configured local models in
+     * {@code opencode.json}, so sandboxes configured before vision support was written do not have to re-save
+     * «Local models…» before sending images. Explicit user values are never overwritten, and the file is only
+     * written when something was actually missing.
+     */
+    void ensureVisionCapabilities(AgentDescriptor descriptor) {
+        AgentDescriptor.LocalModels spec = descriptor.localModels();
+        if (spec == null || spec.provider() == null || spec.provider().isBlank()
+                || spec.configFile() == null || spec.configFile().isBlank()) {
+            return;
+        }
+        Path file = ctx.paths().agentState(descriptor.id()).resolve(spec.configFile());
+        if (!Files.isRegularFile(file)) return;
+        JsonNode parsed;
+        try {
+            parsed = Jsonc.MAPPER.readTree(Files.readString(file));
+        } catch (Exception e) {
+            return;
+        }
+        if (!(parsed instanceof ObjectNode root)) return;
+        JsonNode models = root.path("provider").path(spec.provider()).path("models");
+        if (!(models instanceof ObjectNode modelsObj)) return;
+        boolean changed = false;
+        var it = modelsObj.elements();
+        while (it.hasNext()) {
+            if (it.next() instanceof ObjectNode modelObj && ensureModelCapabilities(modelObj)) {
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        try {
+            Files.writeString(file, JSON.writeValueAsString(root) + "\n");
+        } catch (IOException ignored) {
+            // Best effort; the ask still runs with whatever config is on disk.
+        }
+    }
+
+    /**
+     * OpenCode treats custom-provider models (like LM Studio) as text-only unless {@code attachment} and
+     * {@code modalities.input} declare image support; without them it strips or refuses image attachments before
+     * calling the server. Existing user-configured fields are left untouched.
+     */
+    private static boolean ensureModelCapabilities(ObjectNode model) {
+        boolean changed = false;
+        if (!model.has("attachment")) {
+            model.put("attachment", true);
+            changed = true;
+        }
+        if (!model.has("modalities")) {
+            ObjectNode modalities = model.putObject("modalities");
+            modalities.putArray("input").add("text").add("image");
+            modalities.putArray("output").add("text");
+            changed = true;
+        }
+        return changed;
     }
 
     /**
      * Writes the provider block, keeping everything else in the file — other providers, and the fields the user put
-     * on a model that this dialog does not know about (a context limit, provider options). The model catalogue cached
-     * for the agent is dropped, so the next listing sees the new models.
+     * on a model that this dialog does not know about (an output limit, provider options). Each model's
+     * {@code limit.context} is written from its own context length when set, or from the provider default otherwise;
+     * the provider default and which models override it are stored alongside the agent's state so {@code opencode.json}
+     * stays strictly within its schema. The model catalogue cached for the agent is dropped, so the next listing sees
+     * the new models.
      */
     public void save(AgentDescriptor descriptor, Settings settings) {
         AgentDescriptor.LocalModels spec = spec(descriptor);
@@ -293,15 +429,107 @@ public final class LocalModelConfig {
         });
         gone.forEach(models::remove);
         for (String id : settings.models()) {
-            if (!models.has(id)) models.set(id, JSON.createObjectNode().put("name", id).put("tool_call", true));
+            ObjectNode model;
+            if (models.has(id) && models.get(id).isObject()) {
+                model = (ObjectNode) models.get(id);
+            } else {
+                model = JSON.createObjectNode().put("name", id).put("tool_call", true);
+                models.set(id, model);
+            }
+            Integer effective = settings.effectiveContextLength(id);
+            if (effective != null) {
+                ObjectNode limit = model.with("limit");
+                limit.put("context", effective);
+                // OpenCode's schema requires both limit.context and limit.output whenever limit is present.
+                if (!limit.has("output") || limit.path("output").asInt(0) <= 0) {
+                    limit.put("output", defaultOutputLimit(effective));
+                }
+            } else {
+                // Leaving limit with only output would fail OpenCode's schema validation as well.
+                model.remove("limit");
+            }
         }
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, JSON.writeValueAsString(root) + "\n");
+            writeMeta(descriptor, settings);
             Files.deleteIfExists(ctx.paths().agentState(descriptor.id()).resolve("models.json"));
         } catch (IOException e) {
             throw new SandboxException(ErrorCode.INTERNAL, "Cannot write " + file + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Sensible output token budget when the user only specified context length: up to 16k, at most a quarter of context. */
+    static int defaultOutputLimit(int contextLength) {
+        return Math.min(DEFAULT_OUTPUT_LIMIT, Math.max(1, contextLength / 4));
+    }
+
+    /**
+     * Repairs any model entry in the agent's local-models file that has {@code limit.context} without
+     * {@code limit.output} (which OpenCode's schema rejects). No-op when the agent has no local-models block, the file
+     * does not exist, or every entry is already valid.
+     */
+    public void ensureOutputLimits(AgentDescriptor descriptor) {
+        AgentDescriptor.LocalModels spec = descriptor.localModels();
+        if (spec == null || spec.provider() == null || spec.provider().isBlank()
+                || spec.configFile() == null || spec.configFile().isBlank()) {
+            return;
+        }
+        Path file = ctx.paths().agentState(descriptor.id()).resolve(spec.configFile());
+        JsonNode parsed;
+        try {
+            parsed = readTree(file).orElse(null);
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (!(parsed instanceof ObjectNode root)) return;
+        JsonNode models = root.path("provider").path(spec.provider()).path("models");
+        if (!models.isObject()) return;
+        boolean changed = false;
+        var it = models.fields();
+        while (it.hasNext()) {
+            JsonNode model = it.next().getValue();
+            if (model instanceof ObjectNode m && m.has("limit") && m.get("limit") instanceof ObjectNode limit) {
+                int ctxLen = limit.path("context").asInt(0);
+                int outLen = limit.path("output").asInt(0);
+                if (ctxLen > 0 && outLen <= 0) {
+                    limit.put("output", defaultOutputLimit(ctxLen));
+                    changed = true;
+                } else if (ctxLen <= 0) {
+                    m.remove("limit");
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            try {
+                Files.writeString(file, JSON.writeValueAsString(root) + "\n");
+            } catch (IOException e) {
+                throw new SandboxException(ErrorCode.INTERNAL, "Cannot write " + file + ": " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private void writeMeta(AgentDescriptor descriptor, Settings settings) throws IOException {
+        Path meta = metaFile(descriptor);
+        if (settings.defaultContextLength() == null && settings.contextLengths().isEmpty()) {
+            Files.deleteIfExists(meta);
+            return;
+        }
+        ObjectNode node = JSON.createObjectNode();
+        if (settings.defaultContextLength() != null) {
+            node.put("defaultContextLength", settings.defaultContextLength());
+        }
+        if (!settings.contextLengths().isEmpty()) {
+            ArrayNode overrides = node.putArray("overrides");
+            settings.contextLengths().keySet().forEach(overrides::add);
+        }
+        Files.createDirectories(meta.getParent());
+        Files.writeString(meta, JSON.writeValueAsString(node) + "\n");
+    }
+
+    private Path metaFile(AgentDescriptor descriptor) {
+        return ctx.paths().agentState(descriptor.id()).resolve(META_FILE);
     }
 
     /**

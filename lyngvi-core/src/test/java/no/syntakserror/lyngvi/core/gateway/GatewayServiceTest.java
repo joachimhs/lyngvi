@@ -63,11 +63,14 @@ class GatewayServiceTest {
     @Test
     void pluginsListsTheBuiltInAndTheBundledJars() {
         List<GatewayPluginInfo> plugins = gw().plugins();
-        assertThat(plugins).extracting(GatewayPluginInfo::type).containsExactly("http", "confluence", "jira");
+        assertThat(plugins).extracting(GatewayPluginInfo::type).containsExactly("http", "mysql", "confluence", "jira");
         assertThat(plugins.get(0).source()).isEqualTo("builtin");
-        assertThat(plugins.get(1).source()).isEqualTo("confluence.jar");
-        assertThat(plugins.get(1).allowlistLabel()).isEqualTo("pages/spaces");
-        assertThat(plugins.get(2).label()).isEqualTo("Jira");
+        assertThat(plugins.get(1).source()).isEqualTo("builtin");
+        assertThat(plugins.get(1).isHostService()).isTrue();
+        assertThat(plugins.get(1).hostService().defaultPort()).isEqualTo(3306);
+        assertThat(plugins.get(2).source()).isEqualTo("confluence.jar");
+        assertThat(plugins.get(2).allowlistLabel()).isEqualTo("pages/spaces");
+        assertThat(plugins.get(3).label()).isEqualTo("Jira");
     }
 
     @Test
@@ -95,7 +98,7 @@ class GatewayServiceTest {
         assertThatThrownBy(() -> gw().instanceAdd("Bad Id", "http", null, "x.gateway.local", List.of(), null, null, Map.of()))
                 .isInstanceOf(SandboxException.class).extracting(e -> ((SandboxException) e).code()).isEqualTo(ErrorCode.INVALID_ARGUMENT);
         assertThatThrownBy(() -> gw().instanceAdd("docs", "nope", null, "x.gateway.local", List.of(), null, null, Map.of()))
-                .isInstanceOf(SandboxException.class).hasMessageContaining("nope").hasMessageContaining("http, confluence, jira");
+                .isInstanceOf(SandboxException.class).hasMessageContaining("nope").hasMessageContaining("http, mysql, confluence, jira");
         gw().instanceAdd("docs", "http", null, "docs.gateway.local", List.of(), null, null, Map.of());
         assertThatThrownBy(() -> gw().instanceAdd("docs", "http", null, "other.gateway.local", List.of(), null, null, Map.of()))
                 .isInstanceOf(SandboxException.class).hasMessageContaining("already exists");
@@ -170,7 +173,30 @@ class GatewayServiceTest {
         GatewayPluginInfo installed = gw().pluginInstall(copy);
         assertThat(installed.type()).isEqualTo("confluence");
         assertThat(sb.paths().gatewayPlugins().resolve("my-confluence.jar")).isRegularFile();
-        assertThat(gw().plugins()).extracting(GatewayPluginInfo::source).containsExactly("builtin", "jira.jar", "my-confluence.jar");
+        assertThat(gw().plugins()).extracting(GatewayPluginInfo::source).containsExactly("builtin", "builtin", "jira.jar", "my-confluence.jar");
+    }
+
+    @Test
+    void mysqlHostServiceStoresUrlUsernameAndPasswordInPrivateEnvFile() throws Exception {
+        GatewayInstanceInfo added = gw().instanceAdd("devdb", "mysql", "Dev MySQL", "mysql.gateway.local", List.of(), null, null, Map.of());
+        assertThat(added.status()).isEqualTo("no-secret");
+        assertThat(added.allowlistLabel()).isEqualTo("tables");
+        assertThatThrownBy(() -> gw().secretSet("devdb", "https://not-mysql.example.com", "devuser", "pw"))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("mysql://");
+        gw().secretSet("devdb", "mysql://host.containers.internal:3306/dev", "devuser", "supersecret");
+        Path env = sb.paths().gatewaySecrets().resolve("devdb.env");
+        assertThat(Files.readString(env)).isEqualTo(
+                "DEVDB_BASE_URL=mysql://host.containers.internal:3306/dev\n"
+                        + "DEVDB_USER=devuser\n"
+                        + "DEVDB_TOKEN=supersecret\n");
+        SecretStatus st = gw().secretStatus("devdb");
+        assertThat(st.present()).isTrue();
+        assertThat(st.baseUrl()).isEqualTo("mysql://host.containers.internal:3306/dev");
+        assertThat(st.username()).isEqualTo("devuser");
+        assertThat(st.masked()).isEqualTo("****cret");
+        assertThat(gw().show("devdb").status()).isEqualTo("no-allowlist");
+        gw().allowAdd("devdb", "*");
+        assertThat(gw().show("devdb").status()).isEqualTo("ready");
     }
 
     @Test
@@ -198,5 +224,25 @@ class GatewayServiceTest {
         runner.ok("podman ps", "[{\"Names\":[\"sb-proxy\"],\"State\":\"running\",\"Status\":\"Up\",\"Image\":\"squid\"}]");
         gw().instanceAdd("docs", "http", null, "docs.gateway.local", List.of(), null, null, Map.of());
         assertThat(runner.calls()).contains(List.of("podman", "exec", "sb-proxy", "squid", "-k", "reconfigure"));
+    }
+
+    @Test
+    void setWriteAllowedUpdatesManifestProfileComposeAndAgentsMd() throws Exception {
+        gw().instanceAdd("devdb", "mysql", "Dev MySQL", "mysql.gateway.local", List.of(), "basic", null, Map.of());
+        assertThat(gw().show("devdb").writeAllowed()).isFalse();
+        assertThat(Files.readString(sb.paths().agentsMd())).doesNotContain("POST /execute");
+
+        GatewayInstanceInfo enabled = gw().setWriteAllowed("devdb", true);
+        assertThat(enabled.writeAllowed()).isTrue();
+        assertThat(ManifestIo.read(sb.paths().gatewayManifest()).instance("devdb").canWrite()).isTrue();
+        assertThat(sb.profile().gateway().allowWrite()).contains("devdb");
+        assertThat(Files.readString(sb.paths().compose())).contains("ALLOW_WRITE: \"devdb\"");
+        assertThat(Files.readString(sb.paths().agentsMd())).contains("POST /execute");
+
+        GatewayInstanceInfo disabled = gw().setWriteAllowed("devdb", false);
+        assertThat(disabled.writeAllowed()).isFalse();
+        assertThat(ManifestIo.read(sb.paths().gatewayManifest()).instance("devdb").canWrite()).isFalse();
+        assertThat(sb.profile().gateway().allowWrite()).doesNotContain("devdb");
+        assertThat(Files.readString(sb.paths().agentsMd())).doesNotContain("POST /execute");
     }
 }

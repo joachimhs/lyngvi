@@ -37,6 +37,7 @@ public final class HealthReport {
             i.put("label", r.instanceSpec().label());
             i.put("plugin", r.plugin().type());
             i.put("pluginSource", r.source());
+            i.put("hostService", r.plugin().hostService() != null);
             i.put("hostname", r.instanceSpec().hostname());
             i.put("hostAliases", r.instanceSpec().hostAliases());
             i.put("configured", r.configured());

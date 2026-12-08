@@ -26,6 +26,7 @@ import no.syntakserror.lyngvi.core.session.Locks;
 import no.syntakserror.lyngvi.core.stack.Compose;
 import no.syntakserror.lyngvi.core.stack.Podman;
 import no.syntakserror.lyngvi.gateway.api.AllowlistSpec;
+import no.syntakserror.lyngvi.gateway.api.HostServiceSpec;
 import no.syntakserror.lyngvi.gateway.api.Instance;
 import no.syntakserror.lyngvi.gateway.api.Manifest;
 import no.syntakserror.lyngvi.gateway.api.SecretSpec;
@@ -59,21 +60,26 @@ public final class GatewayService {
     }
 
     public List<GatewayInstanceInfo> list() {
-        List<String> types = plugins().stream().map(GatewayPluginInfo::type).filter(t -> t != null).toList();
-        return manifest().instances().stream().map(i -> info(i, types)).toList();
+        List<GatewayPluginInfo> known = plugins();
+        return manifest().instances().stream().map(i -> info(i, known)).toList();
     }
 
     public GatewayInstanceInfo show(String id) {
-        return info(instance(id), plugins().stream().map(GatewayPluginInfo::type).toList());
+        return info(instance(id), plugins());
     }
 
-    private GatewayInstanceInfo info(Instance i, List<String> pluginTypes) {
-        boolean secret = secretStatus(i).present();
+    private GatewayInstanceInfo info(Instance i, List<GatewayPluginInfo> known) {
+        GatewayPluginInfo pluginInfo = known.stream().filter(p -> i.plugin().equals(p.type())).findFirst().orElse(null);
+        SecretStatus st = secretStatus(i);
+        boolean credsReady = st.present()
+                && (pluginInfo == null || pluginInfo.hostService() == null || !pluginInfo.hostService().hasUsername()
+                    || (st.username() != null && !st.username().isBlank()));
         int entries = allowEntries(i).size();
-        String status = !pluginTypes.contains(i.plugin()) ? "no-plugin" : !secret ? "no-secret" : entries == 0 && !"none".equals(i.allowlist().mode()) ? "no-allowlist" : "ready";
+        String status = pluginInfo == null ? "no-plugin" : !credsReady ? "no-secret" : entries == 0 && !"none".equals(i.allowlist().mode()) ? "no-allowlist" : "ready";
+        boolean writeAllowed = i.canWrite() && sandbox.profile().gateway().allowWrite().contains(i.id());
         return new GatewayInstanceInfo(i.id(), i.plugin(), i.label(), i.hostname(), i.hostAliases(), i.baseUrlEnv(),
-                i.secret().env(), i.secret().scheme(), i.allowlist().file(), i.allowlist().label(), i.allowlist().mode(), entries, secret,
-                i.capabilities(), i.urlEnvName(), status);
+                i.secret().env(), i.secret().scheme(), i.allowlist().file(), i.allowlist().label(), i.allowlist().mode(), entries, credsReady,
+                i.capabilities(), i.urlEnvName(), status, writeAllowed);
     }
 
     private Instance instance(String id) {
@@ -132,7 +138,7 @@ public final class GatewayService {
             ManifestIo.write(sandbox.paths().gatewayManifest(), new Manifest(manifest.schemaVersion(), manifest.ipSuffix(), instances));
             new Renderer(sandbox).render();
             reloadProxyQuietly();
-            return info(i, known.stream().map(GatewayPluginInfo::type).toList());
+            return info(i, known);
         }
     }
 
@@ -143,8 +149,32 @@ public final class GatewayService {
             instance(id);
             List<Instance> rest = manifest.instances().stream().filter(i -> !i.id().equals(id)).toList();
             ManifestIo.write(sandbox.paths().gatewayManifest(), new Manifest(manifest.schemaVersion(), manifest.ipSuffix(), rest));
+            if (sandbox.profile().gateway().allowWrite().contains(id)) {
+                sandbox.configService().setGatewayAllowWrite(id, false);
+            }
             new Renderer(sandbox).render();
             reloadProxyQuietly();
+        }
+    }
+
+    /**
+     * Enables or disables write access for an instance by updating both {@code capabilities} in
+     * {@code gateway.manifest.json} and {@code gateway.allowWrite} in {@code profile.json}, then re-rendering
+     * {@code docker-compose.yml} and {@code AGENTS.md}. Restart the gateway afterwards to apply.
+     */
+    public GatewayInstanceInfo setWriteAllowed(String id, boolean allowed) {
+        try (Locks.Held ignored = Locks.sandbox(sandbox.paths())) {
+            Manifest manifest = manifest();
+            Instance target = instance(id);
+            List<String> caps = allowed ? List.of("read", "write") : List.of("read");
+            Instance updated = new Instance(target.id(), target.plugin(), target.label(), target.hostname(),
+                    target.hostAliases(), target.baseUrlEnv(), target.secret(), target.allowlist(), caps, target.config());
+            List<Instance> instances = manifest.instances().stream()
+                    .map(i -> i.id().equals(id) ? updated : i).toList();
+            ManifestIo.write(sandbox.paths().gatewayManifest(), new Manifest(manifest.schemaVersion(), manifest.ipSuffix(), instances));
+            sandbox.configService().setGatewayAllowWrite(id, allowed);
+            new Renderer(sandbox).render();
+            return info(updated, plugins());
         }
     }
 
@@ -184,7 +214,7 @@ public final class GatewayService {
             throw new SandboxException(ErrorCode.INTERNAL, "Cannot copy " + jar + ": " + e.getMessage(), e);
         }
         return new GatewayPluginInfo(declared.getFirst().type(), declared.getFirst().label(), declared.getFirst().allowlistLabel(),
-                declared.getFirst().apiVersion(), jar.getFileName().toString(), null);
+                declared.getFirst().apiVersion(), jar.getFileName().toString(), null, declared.getFirst().hostService());
     }
 
     public void pluginRemove(String jarName) {
@@ -215,23 +245,48 @@ public final class GatewayService {
         String token = values.get(i.secret().env());
         boolean present = token != null && !token.isBlank();
         String masked = !present ? null : token.length() <= 4 ? "****" : "****" + token.substring(token.length() - 4);
-        return new SecretStatus(i.id(), present, sandbox.paths().root().relativize(f).toString(), values.get(i.baseUrlEnv()), masked);
+        return new SecretStatus(i.id(), present, sandbox.paths().root().relativize(f).toString(), values.get(i.baseUrlEnv()), masked, values.get(i.userEnvName()));
     }
 
     /** Writes the base URL and/or the secret; a null argument keeps the current value. Never logs the secret. */
     public SecretStatus secretSet(String id, String baseUrl, String token) {
+        return secretSet(id, baseUrl, null, token);
+    }
+
+    /**
+     * Writes the base URL, optional username (for host-service plugins like MySQL), and/or secret/password;
+     * a null argument keeps the current value. Never logs the secret.
+     */
+    public SecretStatus secretSet(String id, String baseUrl, String username, String token) {
         Instance i = instance(id);
+        HostServiceSpec hostSpec = plugins().stream()
+                .filter(p -> i.plugin().equals(p.type()))
+                .map(GatewayPluginInfo::hostService)
+                .filter(s -> s != null)
+                .findFirst().orElse(null);
         Path f = secretFile(i);
         Map<String, String> values = new LinkedHashMap<>(readEnv(f));
         if (baseUrl != null) {
             String url = baseUrl.strip().replaceAll("/+$", "");
             try {
                 URI u = URI.create(url);
-                if (u.getScheme() == null || u.getHost() == null || !(u.getScheme().equals("https") || u.getScheme().equals("http"))) throw new IllegalArgumentException();
+                if (u.getScheme() == null || u.getHost() == null) throw new IllegalArgumentException();
+                if (hostSpec != null) {
+                    if (!hostSpec.urlScheme().equalsIgnoreCase(u.getScheme())) throw new IllegalArgumentException();
+                } else if (!(u.getScheme().equals("https") || u.getScheme().equals("http"))) {
+                    throw new IllegalArgumentException();
+                }
             } catch (IllegalArgumentException e) {
-                throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Base URL must be an absolute http(s) URL: '" + baseUrl + "'", Map.of("url", baseUrl));
+                String expected = hostSpec != null ? hostSpec.urlScheme() + "://host[:port]" + (hostSpec.hasDatabase() ? "/database" : "") : "absolute http(s) URL";
+                throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Base URL must be a valid " + expected + ": '" + baseUrl + "'", Map.of("url", baseUrl));
             }
             values.put(i.baseUrlEnv(), url);
+        }
+        if (username != null) {
+            if (username.isBlank() || username.contains("\n")) {
+                throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "The username must be a single non-empty line", Map.of("id", id));
+            }
+            values.put(i.userEnvName(), username.strip());
         }
         if (token != null) {
             if (token.isBlank() || token.contains("\n")) {
@@ -241,8 +296,13 @@ public final class GatewayService {
         }
         StringBuilder sb = new StringBuilder();
         if (values.containsKey(i.baseUrlEnv())) sb.append(i.baseUrlEnv()).append('=').append(values.get(i.baseUrlEnv())).append('\n');
+        if (values.containsKey(i.userEnvName())) sb.append(i.userEnvName()).append('=').append(values.get(i.userEnvName())).append('\n');
         if (values.containsKey(i.secret().env())) sb.append(i.secret().env()).append('=').append(values.get(i.secret().env())).append('\n');
-        values.forEach((k, v) -> { if (!k.equals(i.baseUrlEnv()) && !k.equals(i.secret().env())) sb.append(k).append('=').append(v).append('\n'); });
+        values.forEach((k, v) -> {
+            if (!k.equals(i.baseUrlEnv()) && !k.equals(i.userEnvName()) && !k.equals(i.secret().env())) {
+                sb.append(k).append('=').append(v).append('\n');
+            }
+        });
         try {
             Files.createDirectories(f.getParent());
             Files.writeString(f, sb.toString());

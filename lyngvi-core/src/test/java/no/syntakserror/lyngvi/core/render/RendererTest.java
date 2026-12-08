@@ -65,6 +65,58 @@ class RendererTest {
         assertThat(sb.paths().gatewayCerts()).isDirectory();
     }
 
+    /**
+     * Squid reads the allowlist when it starts and when it is told to, so rendering the file is only half the
+     * job. {@code domain add} and {@code domain remove} reload for their own edit, but the profile's hosts and
+     * every enabled agent's arrive this way instead — and without a reload such a host is in the file, in
+     * {@code domain list}, and still denied by a proxy serving the ACL it loaded before.
+     */
+    @Test
+    void rebuildingTheConfigMakesTheRunningProxyRereadTheAllowlist(@TempDir Path tmp) throws Exception {
+        FakeRunner runner = runner()
+                .ok("podman ps", "[{\"Names\":[\"sb-proxy\"],\"State\":\"running\"}]")
+                .ok("podman exec", "");
+        Sandbox sb = sandbox(tmp, runner);
+
+        sb.sandboxService().rebuildConfig();
+
+        assertThat(runner.calls()).anySatisfy(c ->
+                assertThat(c).containsSubsequence("podman", "exec", "sb-proxy", "squid", "-k", "reconfigure"));
+    }
+
+    /** With no proxy to reload the render still stands: the file is right, and it is read when one next starts. */
+    @Test
+    void rebuildingTheConfigRendersEvenWhenNoProxyAnswers(@TempDir Path tmp) throws Exception {
+        Sandbox sb = sandbox(tmp, runner());
+
+        RenderReport report = sb.sandboxService().rebuildConfig();
+
+        assertThat(report.subnetPrefix()).isEqualTo("172.31.240");
+        assertThat(Files.readString(sb.paths().allowedDomains())).contains("registry.npmjs.org");
+    }
+
+    /**
+     * Each agent gets its own AGENTS.md holding its section and no one else's. The shared file addresses
+     * every enabled agent in turn, so an agent handed that one is told it is the other two — wrong for all
+     * of them, and fatal for Antigravity: with the «You are Claude Code» and «You are OpenCode» sections in
+     * the file, its backend refuses the turn with RESOURCE_EXHAUSTED. Removing them is what makes it answer.
+     */
+    @Test
+    void eachAgentGetsAnAgentsMdWithOnlyItsOwnSection(@TempDir Path tmp) throws Exception {
+        Sandbox sb = sandbox(tmp, runner());
+
+        new Renderer(sb).render();
+
+        String shared = Files.readString(sb.paths().agentsMd());
+        assertThat(shared).contains("## Claude Code").contains("## OpenCode").contains("## Antigravity");
+        String claude = Files.readString(sb.paths().agentsMd("claude-code"));
+        assertThat(claude).contains("## Claude Code").doesNotContain("## OpenCode").doesNotContain("## Antigravity");
+        String antigravity = Files.readString(sb.paths().agentsMd("antigravity"));
+        assertThat(antigravity).contains("## Antigravity").doesNotContain("## Claude Code").doesNotContain("## OpenCode");
+        // Everything that is not an agent's own section is still there: the rules are the same for all of them.
+        assertThat(antigravity).contains("## Where you are").contains("## How your work is delivered");
+    }
+
     @Test
     void keepsThePrefixTheSandboxAlreadyUsesWhenTheRegistryLostItsEntry(@TempDir Path tmp) throws Exception {
         Sandbox first = sandbox(tmp, runner());
@@ -116,7 +168,9 @@ class RendererTest {
 
         new Renderer(sb).render();
 
-        assertThat(Files.readString(sb.paths().allowedDomains())).contains("# agents\napi.anthropic.com  # claude-code\n");
+        // The entry is under the agents section, but not necessarily first in it: every bundled agent the
+        // profile enables contributes its own hosts, in descriptor order.
+        assertThat(Files.readString(sb.paths().allowedDomains())).contains("# agents\n").contains("api.anthropic.com  # claude-code\n");
         assertThat(Files.readString(sb.paths().allowedDomains())).doesNotContain("sentry.io");
         String agentsMd = Files.readString(sb.paths().agentsMd());
         assertThat(agentsMd).contains("## Our conventions").contains("## Claude Code");

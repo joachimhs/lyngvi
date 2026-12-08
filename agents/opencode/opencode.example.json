@@ -9,6 +9,8 @@
         "mlx-community/Qwen3-30B-A3B-Instruct-2507-4bit": {
           "name": "Qwen3 30B A3B (local)",
           "tool_call": true,
+          "attachment": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
           "limit": { "context": 262144, "output": 16384 }
         }
       }

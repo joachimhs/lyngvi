@@ -47,7 +47,7 @@ public final class AgentRun {
             case AgentEvent.Text t -> timeline.accept(e);
             case AgentEvent.ToolStart t -> timeline.accept(e);
             case AgentEvent.ToolEnd t -> timeline.accept(e);
-            case AgentEvent.Usage u -> usage = new Conversation.Usage(u.input(), u.output(), u.cacheRead(), u.cacheWrite(), u.costUsd(), u.contextUsed(), u.contextMax());
+            case AgentEvent.Usage u -> usage = new Conversation.Usage(u.input(), u.output(), u.cacheRead(), u.cacheWrite(), u.costUsd(), u.contextUsed(), u.contextMax(), u.durationMs());
             case AgentEvent.Error er -> {
                 if (error == null || !"AGENT_EXIT".equals(er.code())) {
                     error = er.message();

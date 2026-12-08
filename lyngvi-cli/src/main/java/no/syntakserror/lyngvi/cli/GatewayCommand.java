@@ -54,7 +54,9 @@ final class GatewayCommand implements Callable<Integer> {
     static void printInstance(Context ctx, GatewayInstanceInfo i) {
         ctx.out().println(i.id() + "  " + i.label() + "  plugin=" + i.plugin() + "  http://" + i.hostname()
                 + (i.hostAliases().isEmpty() ? "" : " (" + String.join(", ", i.hostAliases()) + ")")
-                + "  [" + i.status() + ", " + i.allowlistEntries() + " " + i.allowlistLabel() + ", secret " + (i.secretPresent() ? "set" : "missing") + "]");
+                + "  [" + i.status() + ", " + i.allowlistEntries() + " " + i.allowlistLabel()
+                + ", secret " + (i.secretPresent() ? "set" : "missing")
+                + (i.writeAllowed() ? ", read/write" : "") + "]");
     }
 
     @Command(name = "list", description = "Instances in the manifest with their host-side readiness.")
@@ -166,8 +168,9 @@ final class GatewayCommand implements Callable<Integer> {
                 java.util.List<GatewayPluginInfo> plugins = ctx.open().gatewayService().plugins();
                 if (ctx.json()) { ctx.printJson(new PluginList(plugins)); return 0; }
                 for (GatewayPluginInfo g : plugins) {
+                    String extra = g.hostService() == null ? "" : ", host-service " + g.hostService().urlScheme() + ":" + g.hostService().defaultPort();
                     ctx.out().println(g.error() != null ? g.source() + "  ERROR: " + g.error()
-                            : g.type() + "  " + g.label() + "  (" + g.source() + ", api " + g.apiVersion() + ", allowlist: " + g.allowlistLabel() + ")");
+                            : g.type() + "  " + g.label() + "  (" + g.source() + ", api " + g.apiVersion() + ", allowlist: " + g.allowlistLabel() + extra + ")");
                 }
                 return 0;
             }
@@ -202,7 +205,7 @@ final class GatewayCommand implements Callable<Integer> {
         }
     }
 
-    @Command(name = "instance", description = "Instances in gateway/gateway.manifest.json.", subcommands = {InstanceCommand.Add.class, InstanceCommand.Remove.class, InstanceCommand.Show.class})
+    @Command(name = "instance", description = "Instances in gateway/gateway.manifest.json.", subcommands = {InstanceCommand.Add.class, InstanceCommand.Remove.class, InstanceCommand.Show.class, InstanceCommand.Write.class})
     static final class InstanceCommand implements Callable<Integer> {
         @ParentCommand private GatewayCommand parent;
         GatewayCommand parent() { return parent; }
@@ -265,6 +268,32 @@ final class GatewayCommand implements Callable<Integer> {
                 return 0;
             }
         }
+
+        @Command(name = "write", description = "Enable or disable write access for an instance (updates manifest and profile.json).")
+        static final class Write implements Callable<Integer> {
+            @ParentCommand private InstanceCommand p;
+            @Parameters(index = "0", paramLabel = "<id>") private String id;
+            @Parameters(index = "1", paramLabel = "<on|off>", description = "on/true to allow writes, off/false for read-only.") private String state;
+
+            @Override
+            public Integer call() {
+                Context ctx = p.parent().ctx();
+                String s = state == null ? "" : state.strip().toLowerCase(java.util.Locale.ROOT);
+                boolean allowed;
+                if (s.equals("on") || s.equals("true") || s.equals("yes") || s.equals("enable")) {
+                    allowed = true;
+                } else if (s.equals("off") || s.equals("false") || s.equals("no") || s.equals("disable")) {
+                    allowed = false;
+                } else {
+                    throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Expected on or off: '" + state + "'", Map.of("state", String.valueOf(state)));
+                }
+                GatewayInstanceInfo info = ctx.open().gatewayService().setWriteAllowed(id, allowed);
+                if (ctx.json()) { ctx.printJson(info); return 0; }
+                printInstance(ctx, info);
+                ctx.out().println("restart the gateway to apply: lyngvi gateway restart");
+                return 0;
+            }
+        }
     }
 
     @Command(name = "secret", description = "Base URL and secret of an instance (gateway/secrets/<id>.env).", subcommands = {SecretCommand.Set.class, SecretCommand.Status.class, SecretCommand.Clear.class})
@@ -281,28 +310,30 @@ final class GatewayCommand implements Callable<Integer> {
         static void print(Context ctx, SecretStatus s) {
             if (ctx.json()) { ctx.printJson(s); return; }
             ctx.out().println(s.id() + ": " + (s.present() ? "secret set (" + s.masked() + ")" : "no secret")
-                    + (s.baseUrl() == null ? "" : ", base URL " + s.baseUrl()) + " [" + s.file() + "]");
+                    + (s.baseUrl() == null ? "" : ", base URL " + s.baseUrl())
+                    + (s.username() == null ? "" : ", user " + s.username()) + " [" + s.file() + "]");
         }
 
-        @Command(name = "set", description = "Write the base URL and/or the secret. The secret is read from stdin, never from an argument.")
+        @Command(name = "set", description = "Write the base URL, optional username and/or the secret. The secret is read from stdin, never from an argument.")
         static final class Set implements Callable<Integer> {
             @ParentCommand private SecretCommand p;
             @Parameters(index = "0", paramLabel = "<id>") private String id;
             @Option(names = "--url", paramLabel = "<base-url>") private String url;
+            @Option(names = "--user", paramLabel = "<username>", description = "Upstream username (for host-service plugins such as mysql).") private String user;
             @Option(names = "--token-stdin", description = "Read the secret (one line) from standard input.") private boolean tokenStdin;
 
             @Override
             public Integer call() throws IOException {
                 Context ctx = p.parent().ctx();
-                if (url == null && !tokenStdin) {
-                    throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Give --url and/or --token-stdin", Map.of("id", id));
+                if (url == null && user == null && !tokenStdin) {
+                    throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Give --url, --user and/or --token-stdin", Map.of("id", id));
                 }
                 String token = null;
                 if (tokenStdin) {
                     token = new String(ctx.stdin().readAllBytes(), StandardCharsets.UTF_8).strip();
                     if (token.isEmpty()) throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "No secret on standard input", Map.of("id", id));
                 }
-                print(ctx, ctx.open().gatewayService().secretSet(id, url, token));
+                print(ctx, ctx.open().gatewayService().secretSet(id, url, user, token));
                 return 0;
             }
         }

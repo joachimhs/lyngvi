@@ -69,6 +69,13 @@ public record Paths(Path root) {
     public Path sessionEnvFile(String sessionId) { return sessionMeta(sessionId).resolve("container.env"); }
 
     public Path agentsMd() { return root.resolve("AGENTS.md"); }
+
+    /**
+     * The {@code AGENTS.md} a session gets when it runs this agent: the same file as {@link #agentsMd()}
+     * but carrying only this agent's own section. The shared one names every enabled agent in turn — «You
+     * are Claude Code…», «You are OpenCode…» — and an agent reading it is told it is two other products.
+     */
+    public Path agentsMd(String agentId) { return agents().resolve(agentId).resolve("AGENTS.md"); }
     public Path containerfile() { return root.resolve("Containerfile"); }
     public Path compose() { return root.resolve("docker-compose.yml"); }
     public Path composeTemplate() { return templates().resolve("docker-compose.template.yml"); }

@@ -5,7 +5,7 @@
   "language": "en",
   "agents": {
     "default": "claude-code",
-    "enabled": ["claude-code", "opencode"]
+    "enabled": ["claude-code", "opencode", "antigravity"]
   },
   "toolchains": ["node22"],
   "egress": {

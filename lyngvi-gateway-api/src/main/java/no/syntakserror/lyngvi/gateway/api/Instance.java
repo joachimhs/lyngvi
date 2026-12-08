@@ -28,6 +28,11 @@ public record Instance(String id, String plugin, String label, String hostname, 
         return id.toUpperCase(Locale.ROOT).replace('-', '_') + "_GATEWAY_URL";
     }
 
+    /** {@code <ID>_USER}: optional environment variable holding the upstream username for plugins that need one. */
+    public String userEnvName() {
+        return id.toUpperCase(Locale.ROOT).replace('-', '_') + "_USER";
+    }
+
     public static boolean isValidId(String id) {
         return id != null && id.matches("[a-z][a-z0-9-]*");
     }

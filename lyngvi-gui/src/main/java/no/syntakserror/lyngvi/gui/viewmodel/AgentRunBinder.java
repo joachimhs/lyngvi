@@ -101,7 +101,7 @@ public final class AgentRunBinder {
                 case AgentEvent.ToolStart t -> { timeline.accept(e); workDirty = true; }
                 case AgentEvent.ToolEnd t -> { timeline.accept(e); workDirty = true; }
                 case AgentEvent.Notice n -> notices.add(n);
-                case AgentEvent.Usage u -> { usage = new Conversation.Usage(u.input(), u.output(), u.cacheRead(), u.cacheWrite(), u.costUsd(), u.contextUsed(), u.contextMax()); usageDirty = true; }
+                case AgentEvent.Usage u -> { usage = new Conversation.Usage(u.input(), u.output(), u.cacheRead(), u.cacheWrite(), u.costUsd(), u.contextUsed(), u.contextMax(), u.durationMs()); usageDirty = true; }
                 case AgentEvent.Error er -> {
                     if (error == null || !"AGENT_EXIT".equals(er.code())) {
                         error = er.message();

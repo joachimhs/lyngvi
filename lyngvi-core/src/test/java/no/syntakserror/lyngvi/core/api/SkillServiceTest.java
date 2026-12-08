@@ -192,8 +192,14 @@ class SkillServiceTest {
     void bothReferenceAgentsGetTheSkillsInTheirOwnLocation(@TempDir Path tmp) {
         Sandbox sandbox = sandbox(tmp);
 
-        assertThat(sandbox.skillService().syncAll()).allSatisfy(r -> assertThat(r.supported()).isTrue())
+        // Every enabled agent is synced; whether it takes skills is its descriptor's business. Antigravity
+        // declares no skillsDir, so it is reported as unsupported rather than silently left out.
+        assertThat(sandbox.skillService().syncAll())
+                .filteredOn(r -> r.supported())
                 .extracting(r -> r.agent()).containsExactlyInAnyOrder("claude-code", "opencode");
+        assertThat(sandbox.skillService().syncAll())
+                .filteredOn(r -> !r.supported())
+                .extracting(r -> r.agent()).containsExactly("antigravity");
         assertThat(sandbox.skillService().agentsTakingSkills()).containsExactlyInAnyOrder("Claude Code", "OpenCode");
         // Claude Code reads ~/.claude/skills; opencode reads $XDG_CONFIG_HOME/opencode/skills, which is why its
         // skillsDir starts with config/ (verified against the pinned CLI with 'opencode debug skill').

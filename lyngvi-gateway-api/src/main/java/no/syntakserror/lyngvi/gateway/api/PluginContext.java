@@ -20,4 +20,12 @@ public interface PluginContext {
 
     /** Query {@code limit} clamped to the runtime's {@code MAX_LIMIT}; default 25 when absent or invalid. */
     int limit(Request request);
+
+    /**
+     * Upstream connection details for non-HTTP host-service plugins ({@link GatewayPlugin#hostService()} != null).
+     * HTTP plugins do not have access to raw credentials.
+     */
+    default UpstreamCredentials credentials() {
+        throw new UnsupportedOperationException("credentials are only available to non-HTTP host-service plugins");
+    }
 }

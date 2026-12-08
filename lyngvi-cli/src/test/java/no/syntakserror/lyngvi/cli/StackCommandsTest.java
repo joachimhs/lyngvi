@@ -111,8 +111,8 @@ class StackCommandsTest {
 
         Run j = run("--json", "build", "--no-cache");
         assertThat(j.exit()).isZero();
-        // Two scripted log lines per image: base, claude-code, opencode.
-        assertThat(j.out().lines().filter(l -> l.contains("\"type\":\"log\"")).count()).isEqualTo(6);
+        // Two scripted log lines per image: base, antigravity, claude-code, opencode.
+        assertThat(j.out().lines().filter(l -> l.contains("\"type\":\"log\"")).count()).isEqualTo(8);
         assertThat(j.json().get("image").asText()).startsWith("localhost/lyngvi-base:");
         assertThat(runner.calls().stream().anyMatch(c -> c.contains("--no-cache"))).isTrue();
     }

@@ -4,6 +4,7 @@ module no.syntakserror.lyngvi.gateway {
     requires com.fasterxml.jackson.databind;
     requires jdk.httpserver;
     requires java.net.http;
+    requires java.sql;
 
     exports no.syntakserror.lyngvi.gateway;
 

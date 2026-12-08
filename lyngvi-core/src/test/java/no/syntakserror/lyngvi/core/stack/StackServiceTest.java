@@ -120,9 +120,10 @@ class StackServiceTest {
         assertThat(lines).contains("STEP 1/5: FROM ...");
 
         sandbox.stackService().build(true, l -> {});
-        // The base image plus one image per enabled agent with an image fragment (claude-code, opencode), twice.
-        assertThat(callsStartingWith("podman", "build")).hasSize(6);
-        assertThat(callsStartingWith("podman", "build").get(3)).contains("--no-cache");
+        // The base image plus one image per enabled agent with an image fragment (antigravity, claude-code,
+        // opencode), twice.
+        assertThat(callsStartingWith("podman", "build")).hasSize(8);
+        assertThat(callsStartingWith("podman", "build").get(4)).contains("--no-cache");
     }
 
     @Test
@@ -234,9 +235,80 @@ class StackServiceTest {
         sandbox.stackService().build(false, l -> {});
 
         List<List<String>> builds = callsStartingWith("podman", "build");
-        assertThat(builds).hasSize(3);
-        assertThat(builds.get(1)).contains("-t", "localhost/lyngvi-claude-code:" + no.syntakserror.lyngvi.core.version.Version.current(), "-f", "image/agents/claude-code.Containerfile");
-        assertThat(builds.get(2)).contains("-t", "localhost/lyngvi-opencode:" + no.syntakserror.lyngvi.core.version.Version.current());
+        assertThat(builds).hasSize(4);
+        assertThat(builds.get(1)).contains("-t", "localhost/lyngvi-antigravity:" + no.syntakserror.lyngvi.core.version.Version.current(), "-f", "image/agents/antigravity.Containerfile");
+        assertThat(builds.get(2)).contains("-t", "localhost/lyngvi-claude-code:" + no.syntakserror.lyngvi.core.version.Version.current(), "-f", "image/agents/claude-code.Containerfile");
+        assertThat(builds.get(3)).contains("-t", "localhost/lyngvi-opencode:" + no.syntakserror.lyngvi.core.version.Version.current());
+    }
+
+    /**
+     * A sandbox's active {@code profile.json} is never overwritten by an upgrade, so an agent that ships later
+     * than the sandbox is not in {@code agents.enabled}. Its image was then skipped in silence, and the only
+     * symptom was that the image "was not being built" — with the login that needs it failing separately.
+     */
+    @Test
+    void buildSaysWhichAgentImagesItSkippedAndWhy() throws Exception {
+        new Renderer(sandbox).render();
+        Path profile = sandbox.paths().profileJson();
+        Files.writeString(profile, Files.readString(profile)
+                .replace("\"antigravity\"", "\"antigravity-disabled-for-this-test\""));
+        Sandbox reopened = Sandbox.open(tmp.resolve("sb"), platform(tmp), runner);
+        List<String> lines = new ArrayList<>();
+
+        reopened.stackService().build(false, lines::add);
+
+        assertThat(lines).anySatisfy(l -> assertThat(l)
+                .contains("skipping the image for 'antigravity'")
+                .contains("profile.json"));
+        assertThat(callsStartingWith("podman", "build")).hasSize(3);
+        assertThat(callsStartingWith("podman", "build")).noneSatisfy(c ->
+                assertThat(c).contains("-t", "localhost/lyngvi-antigravity:" + no.syntakserror.lyngvi.core.version.Version.current()));
+    }
+
+    /**
+     * The build reads the rendered copy under {@code image/agents/}, never {@code agents/<id>/image.Containerfile}.
+     * Editing the source and running only {@code build} therefore rebuilt the previous content, and nothing said
+     * so — the change read as applied while the image kept the old installer.
+     */
+    @Test
+    void buildRefusesWhenAnAgentContainerfileWasEditedWithoutRebuildingTheConfig() throws Exception {
+        new Renderer(sandbox).render();
+        Path source = sandbox.paths().agents().resolve("antigravity").resolve("image.Containerfile");
+        Files.writeString(source, Files.readString(source) + "\nRUN echo 'edited after the last render'\n");
+
+        assertThatThrownBy(() -> sandbox.stackService().build(false, l -> {}))
+                .isInstanceOf(SandboxException.class)
+                .hasMessageContaining("rebuild-config")
+                .hasMessageContaining("antigravity");
+
+        assertThat(callsStartingWith("podman", "build")).isEmpty();
+
+        // Rendering again makes the rendered copy the newer one, and the build proceeds.
+        new Renderer(sandbox).render();
+        sandbox.stackService().build(false, l -> {});
+        assertThat(callsStartingWith("podman", "build")).hasSize(4);
+    }
+
+    /**
+     * The agents are built in alphabetical order, and one of them can be unbuildable for a reason that has nothing
+     * to do with the others — a CLI whose version is not pinned yet, a download the proxy denies. Stopping there
+     * left every agent after it without an image, and the only symptom was a login that asked podman to pull
+     * {@code localhost/lyngvi-<agent>} from a registry.
+     */
+    @Test
+    void oneAgentImageFailingStillBuildsTheOthersAndThenSaysWhichFailed() {
+        new Renderer(sandbox).render();
+        String version = no.syntakserror.lyngvi.core.version.Version.current().toString();
+        runner.on("podman build -t localhost/lyngvi-antigravity:" + version, 1, "",
+                "agents/antigravity: set AGY_VERSION, AGY_URL and AGY_SHA256\n");
+
+        assertThatThrownBy(() -> sandbox.stackService().build(false, l -> {}))
+                .isInstanceOf(SandboxException.class)
+                .hasMessageContaining("antigravity");
+
+        assertThat(callsStartingWith("podman", "build")).hasSize(4);
+        assertThat(callsStartingWith("podman", "build").get(3))
+                .contains("-t", "localhost/lyngvi-opencode:" + version);
     }
 
     @Test

@@ -20,12 +20,14 @@ import no.syntakserror.lyngvi.core.api.SandboxException;
  * @param skillsDir where inside {@code configDir} the agent reads skills from ({@code "skills"} for Claude Code);
  *                  null for an agent that has no notion of them, and then the sandbox's skills are not part of
  *                  how it works (spec §3.6)
+ * @param mapper    which {@linkplain no.syntakserror.lyngvi.core.agents.StreamMapper stream mapper} reads the
+ *                  agent's output, for an agent that has no adapter class of its own; null when the id has one
  */
 public record AgentDescriptor(String id, String label, List<String> egress, List<String> optionalEgress, Path dir, String configDir,
                               String skillsDir, String instructionFile, Map<String, String> env, List<String> authModes, boolean needsContainer,
                               List<String> requires, List<Model> models, Map<String, List<String>> commands,
                               Map<String, Map<String, List<String>>> loginCommands, Map<String, String> authFiles, String pinnedCli,
-                              LocalModels localModels) {
+                              LocalModels localModels, String mapper) {
 
     /**
      * Where the agent keeps a model server running on the developer's own machine, when it can use one:
@@ -39,7 +41,7 @@ public record AgentDescriptor(String id, String label, List<String> egress, List
     /** A descriptor for a built-in adapter that has no {@code agents/<id>/} directory. */
     public static AgentDescriptor builtIn(String id, String label) {
         return new AgentDescriptor(id, label, List.of(), List.of(), null, null, null, null, Map.of(), List.of("none"), true,
-                List.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null);
+                List.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null, null);
     }
 
     /** True when {@code agents/<id>/image.Containerfile} exists, i.e. the agent gets its own image. */
@@ -96,9 +98,10 @@ public record AgentDescriptor(String id, String label, List<String> egress, List
                     ? new LocalModels(local.path("provider").asText(), local.path("configFile").asText(),
                             local.path("defaultBaseUrl").asText(""), local.path("apiKeyEnv").asText(""))
                     : null;
+            String mapper = n.hasNonNull("mapper") ? n.path("mapper").asText() : null;
             return new AgentDescriptor(id, n.path("label").asText(id), egress, optional, agentJson.getParent(), configDir,
                     skillsDir, instructionFile, env, authModes.isEmpty() ? List.of("none") : authModes, n.path("needsContainer").asBoolean(true),
-                    requires, models, commands, loginCommands, authFiles, pinned, localModels);
+                    requires, models, commands, loginCommands, authFiles, pinned, localModels, mapper);
         } catch (IOException e) {
             throw new SandboxException(ErrorCode.VALIDATION_FAILED, "Cannot read " + agentJson + ": " + e.getMessage(),
                     Map.of("file", agentJson.toString()));

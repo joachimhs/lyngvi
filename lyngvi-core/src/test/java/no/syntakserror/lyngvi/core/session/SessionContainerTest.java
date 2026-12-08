@@ -69,9 +69,11 @@ class SessionContainerTest {
         assertThat(String.join("\n", args)).isEqualTo(expected.strip());
         // /work is the session's volume, and nothing writable under it comes from the host: the two other
         // mounts are read-only, and the attachments are the only host directory the container sees at all.
+        // The instructions mounted are this agent's own rendered copy, not the shared file that addresses
+        // every enabled agent in turn — an agent must not be told it is the other two.
         assertThat(args.stream().filter(a -> a.contains(":/work")).toList())
                 .containsExactly(c.container() + "-work:/work:rw",
-                        sb.paths().agentsMd() + ":/work/AGENTS.md:ro,z",
+                        sb.paths().agentsMd("claude-code") + ":/work/AGENTS.md:ro,z",
                         sb.paths().sessionAttachments(c.id()) + ":/work/_attachments:ro,z");
         assertThat(args.stream().filter(a -> a.startsWith(sb.paths().root().toString()) && a.endsWith(":rw,z")).toList())
                 .allMatch(a -> a.contains("/state/agents/"));

@@ -66,9 +66,9 @@ public sealed interface AgentEvent permits AgentEvent.Start, AgentEvent.Text, Ag
     }
 
     record Usage(long input, long output, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax,
-                 Long ts, Long seq) implements AgentEvent {
+                 Long durationMs, Long ts, Long seq) implements AgentEvent {
         public String type() { return "usage"; }
-        public AgentEvent withMeta(long t, long s) { return new Usage(input, output, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, t, s); }
+        public AgentEvent withMeta(long t, long s) { return new Usage(input, output, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, durationMs, t, s); }
     }
 
     record Error(String code, String message, Long ts, Long seq) implements AgentEvent {
@@ -88,7 +88,10 @@ public sealed interface AgentEvent permits AgentEvent.Start, AgentEvent.Text, Ag
     static ToolEnd toolEnd(String id, String output, boolean isError) { return new ToolEnd(id, output, isError, null, null); }
     static Notice notice(String level, String text) { return new Notice(level, text, null, null); }
     static Usage usage(long in, long out, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax) {
-        return new Usage(in, out, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, null, null);
+        return usage(in, out, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, null);
+    }
+    static Usage usage(long in, long out, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax, Long durationMs) {
+        return new Usage(in, out, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, durationMs, null, null);
     }
     static Error error(String code, String message) { return new Error(code, message, null, null); }
     static Done done(String stopReason) { return new Done(stopReason, null, null); }

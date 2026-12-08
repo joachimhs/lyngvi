@@ -2,7 +2,9 @@ package no.syntakserror.lyngvi.gui.view;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import javafx.geometry.Insets;
@@ -16,6 +18,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -58,6 +61,7 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
     private final String agentId;
 
     private final TextField url = new TextField();
+    private final TextField defaultContext = new TextField();
     private final TextField newModel = new TextField();
     private final PasswordField apiKey = new PasswordField();
     private final Label keyState = new Label();
@@ -67,6 +71,7 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
     private final Button wayOut = new Button();
 
     private List<String> models;
+    private final Map<String, String> contextInputs = new LinkedHashMap<>();
     private LocalModelConfig.Probe probe;
     private LocalModelConfig.WayOut offered = LocalModelConfig.WayOut.NONE;
     private boolean removeKey;
@@ -81,12 +86,13 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
         // What the proxy allows decides what a denial can be undone with, so the list is current when it happens.
         config.refreshDomains();
         this.models = new ArrayList<>(settings.models());
+        settings.contextLengths().forEach((id, n) -> contextInputs.put(id, Integer.toString(n)));
         initOwner(owner);
         setTitle(b.getString("gui.localmodels.title") + " — " + agentId);
         setHeaderText(MessageFormat.format(b.getString("gui.localmodels.header"), agentId, settings.provider()));
         ButtonType save = new ButtonType(b.getString("gui.localmodels.save"), ButtonType.OK.getButtonData());
         getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-        getDialogPane().setPrefSize(620, 520);
+        getDialogPane().setPrefSize(680, 560);
 
         url.setText(settings.baseUrl());
         url.setPromptText(b.getString("gui.localmodels.url.prompt"));
@@ -121,6 +127,18 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
         key.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(apiKey, Priority.ALWAYS);
 
+        defaultContext.setText(settings.defaultContextLength() == null ? "" : Integer.toString(settings.defaultContextLength()));
+        defaultContext.setPromptText(b.getString("gui.localmodels.context.default.input.prompt"));
+        defaultContext.setPrefWidth(140);
+        defaultContext.setOnAction(e -> e.consume());
+        defaultContext.textProperty().addListener((o, a, v) -> list.refresh());
+        Label defaultContextHint = new Label(b.getString("gui.localmodels.context.default.hint"));
+        defaultContextHint.getStyleClass().add("context-label");
+        defaultContextHint.setWrapText(true);
+        HBox defaultContextRow = new HBox(8, new Label(b.getString("gui.localmodels.context.default")), defaultContext, defaultContextHint);
+        defaultContextRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(defaultContextHint, Priority.ALWAYS);
+
         Label help = new Label(b.getString("gui.localmodels.help"));
         help.setWrapText(true);
         help.getStyleClass().add("section-help");
@@ -143,6 +161,7 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
             LocalModelChoices.Row row = list.getSelectionModel().getSelectedItem();
             if (row != null) {
                 models.remove(row.id());
+                contextInputs.remove(row.id());
                 render();
             }
         });
@@ -174,13 +193,13 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
         HBox actions = new HBox(8, test, fetch, wayOut, busy, spacer);
         actions.setAlignment(Pos.CENTER_LEFT);
 
-        VBox content = new VBox(8, address, key, keyState, help, list, adding, actions, status);
+        VBox content = new VBox(8, address, key, keyState, defaultContextRow, help, list, adding, actions, status);
         content.setPadding(new Insets(10));
         getDialogPane().setContent(content);
         render();
         setOnShown(e -> newModel.requestFocus());
 
-        // An address a container cannot use is caught here, so the dialog stays open with what the user typed.
+        // An address a container cannot use, or an invalid context length, is caught here so the dialog stays open.
         getDialogPane().lookupButton(save).addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
             LocalModelConfig.UrlProblem problem = LocalModelConfig.check(url.getText());
             if (problem != LocalModelConfig.UrlProblem.NONE) {
@@ -189,11 +208,35 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
                 e.consume();
                 return;
             }
+            try {
+                LocalModelConfig.parseContextLength(defaultContext.getText());
+            } catch (IllegalArgumentException ex) {
+                status.setText(b.getString("gui.localmodels.problem.context.default"));
+                status.getStyleClass().setAll("status-warn");
+                e.consume();
+                return;
+            }
+            for (String id : models) {
+                try {
+                    LocalModelConfig.parseContextLength(contextInputs.get(id));
+                } catch (IllegalArgumentException ex) {
+                    status.setText(MessageFormat.format(b.getString("gui.localmodels.problem.context.model"), id));
+                    status.getStyleClass().setAll("status-warn");
+                    e.consume();
+                    return;
+                }
+            }
             askToAllowTheHost();
         });
         setResultConverter(bt -> {
             if (bt != save) return null;
-            LocalModelConfig.Settings edited = new LocalModelConfig.Settings(settings.provider(), url.getText(), models);
+            Integer providerDefault = LocalModelConfig.parseContextLength(defaultContext.getText()).orElse(null);
+            Map<String, Integer> perModel = new LinkedHashMap<>();
+            for (String id : models) {
+                LocalModelConfig.parseContextLength(contextInputs.get(id)).ifPresent(n -> perModel.put(id, n));
+            }
+            LocalModelConfig.Settings edited = new LocalModelConfig.Settings(
+                    settings.provider(), url.getText(), models, providerDefault, perModel);
             agents.saveLocalModels(agentId, edited, keyChange(), () -> {});
             return edited;
         });
@@ -369,17 +412,39 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
                 .ifPresent(r -> list.getSelectionModel().select(r));
     }
 
-    /** A row: the model id as it goes on the wire, and what the last test said about it. */
+    private String contextPrompt() {
+        try {
+            return LocalModelConfig.parseContextLength(defaultContext.getText())
+                    .map(n -> MessageFormat.format(b.getString("gui.localmodels.context.default.prompt"), Integer.toString(n)))
+                    .orElse(b.getString("gui.localmodels.context.model.prompt"));
+        } catch (IllegalArgumentException e) {
+            return b.getString("gui.localmodels.context.model.prompt");
+        }
+    }
+
+    /** A row: the model id as it goes on the wire, its optional context length, and what the last test said about it. */
     private final class RowCell extends ListCell<LocalModelChoices.Row> {
 
         private final Label id = new Label();
+        private final TextField context = new TextField();
         private final Label state = new Label();
         private final HBox box;
+        private String currentId;
+        private boolean updating;
 
         RowCell() {
+            context.setPrefWidth(130);
+            context.setMinWidth(110);
+            context.setTooltip(new Tooltip(b.getString("gui.localmodels.context.model.tooltip")));
+            context.setOnAction(e -> e.consume());
+            context.textProperty().addListener((o, a, v) -> {
+                if (updating || currentId == null) return;
+                if (v == null || v.isBlank()) contextInputs.remove(currentId);
+                else contextInputs.put(currentId, v);
+            });
             Region spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
-            box = new HBox(8, id, spacer, state);
+            box = new HBox(8, id, spacer, context, state);
             box.setAlignment(Pos.CENTER_LEFT);
         }
 
@@ -387,20 +452,30 @@ public final class LocalModelsDialog extends Dialog<LocalModelConfig.Settings> {
         protected void updateItem(LocalModelChoices.Row item, boolean empty) {
             super.updateItem(item, empty);
             if (empty || item == null) {
+                currentId = null;
                 setGraphic(null);
                 return;
             }
-            id.setText(item.id());
-            state.setText(switch (item.state()) {
-                case AVAILABLE -> b.getString("gui.localmodels.state.available");
-                case MISSING -> b.getString("gui.localmodels.state.missing");
-                case UNKNOWN -> "";
-            });
-            state.getStyleClass().setAll(switch (item.state()) {
-                case AVAILABLE -> "status-done";
-                case MISSING -> "status-warn";
-                case UNKNOWN -> "context-label";
-            });
+            updating = true;
+            try {
+                currentId = item.id();
+                id.setText(item.id());
+                String raw = contextInputs.getOrDefault(item.id(), "");
+                if (!raw.equals(context.getText())) context.setText(raw);
+                context.setPromptText(contextPrompt());
+                state.setText(switch (item.state()) {
+                    case AVAILABLE -> b.getString("gui.localmodels.state.available");
+                    case MISSING -> b.getString("gui.localmodels.state.missing");
+                    case UNKNOWN -> "";
+                });
+                state.getStyleClass().setAll(switch (item.state()) {
+                    case AVAILABLE -> "status-done";
+                    case MISSING -> "status-warn";
+                    case UNKNOWN -> "context-label";
+                });
+            } finally {
+                updating = false;
+            }
             setGraphic(box);
         }
     }

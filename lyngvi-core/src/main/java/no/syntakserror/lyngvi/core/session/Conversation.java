@@ -54,7 +54,11 @@ public record Conversation(
 
     public record WorkItem(String type, String name, String input, String output, boolean isError) {}
 
-    public record Usage(long input, long output, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax) {}
+    public record Usage(long input, long output, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax, Long durationMs) {
+        public Usage(long input, long output, long cacheRead, long cacheWrite, Double costUsd, Long contextUsed, Long contextMax) {
+            this(input, output, cacheRead, cacheWrite, costUsd, contextUsed, contextMax, null);
+        }
+    }
 
     public Conversation {
         repos = List.copyOf(repos);

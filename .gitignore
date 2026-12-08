@@ -24,3 +24,7 @@ target/
 .idea/
 *.iml
 .vscode/
+
+
+# Test code that is not part of the production build
+lyngvi-gui/sandbox2

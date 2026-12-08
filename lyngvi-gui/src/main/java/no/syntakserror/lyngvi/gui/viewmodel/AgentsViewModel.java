@@ -44,6 +44,12 @@ public final class AgentsViewModel extends BaseViewModel {
         });
     }
 
+    /** The file the login state is read from, for a dialog that has to say what it is waiting for; empty string when there is none. */
+    public void credentialFile(String id, String mode, Consumer<String> onPath) {
+        call(() -> sandbox().agentService().credentialFile(id, mode).map(Object::toString).orElse(""),
+                onPath, t -> onPath.accept(""));
+    }
+
     public void status(String id, Consumer<no.syntakserror.lyngvi.core.ask.AuthStatus> onStatus) {
         call(() -> sandbox().agentService().status(id), onStatus, t -> onStatus.accept(new no.syntakserror.lyngvi.core.ask.AuthStatus(false, "unknown", null, null)));
     }

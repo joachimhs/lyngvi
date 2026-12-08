@@ -60,7 +60,10 @@ class AskCommandsTest {
         git(runner.real, repo, "commit", "-q", "-m", "init");
         assertThat(run("--json", "init", "--repo", repo.toString()).exit()).isZero();
         Path profile = sb.resolve("profile.json");
-        Files.writeString(profile, Files.readString(profile).replace("\"enabled\": [\"claude-code\", \"opencode\"]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\"]"));
+        // The whole array, not one spelling of it: a literal silently stops matching when a bundled agent is
+        // added to the default profile, and then setUp fails on 'mock' not being enabled.
+        Files.writeString(profile, Files.readString(profile)
+                .replaceAll("\"enabled\": \\[[^]]*]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\"]"));
         assertThat(run("--json", "rebuild-config").exit()).isZero();
         session = run("--json", "session", "new", "--agent", "mock", "--history", "none", "--title", "Fix login").lastJson().get("id").asText();
     }

@@ -38,7 +38,7 @@ label=disable
 -v
 lyngvi-sb-6f1c2a3b-work:/work:rw
 -v
-{{SB}}/AGENTS.md:/work/AGENTS.md:ro,z
+{{SB}}/agents/claude-code/AGENTS.md:/work/AGENTS.md:ro,z
 -v
 {{SB}}/.sessions/6f1c2a3b-0000-4000-8000-000000000001/attachments:/work/_attachments:ro,z
 -v

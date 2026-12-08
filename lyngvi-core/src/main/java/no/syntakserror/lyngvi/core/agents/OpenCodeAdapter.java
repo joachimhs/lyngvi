@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import no.syntakserror.lyngvi.core.ask.AgentContext;
 import no.syntakserror.lyngvi.core.ask.AgentDescriptor;
+import no.syntakserror.lyngvi.core.ask.AskRequest;
 import no.syntakserror.lyngvi.core.ask.Model;
 import no.syntakserror.lyngvi.core.config.DotEnv;
 
@@ -35,6 +37,28 @@ public final class OpenCodeAdapter extends ContainerCliAdapter {
     @Override
     protected StreamMapper newMapper() {
         return new OpenCodeStreamMapper(descriptor.id());
+    }
+
+    @Override
+    public void prepare(AskRequest req) {
+        super.prepare(req);
+        new LocalModelConfig(ctx).ensureVisionCapabilities(descriptor);
+    }
+
+    @Override
+    protected List<String> command(String name, AskRequest req, String sessionForTemplate) {
+        List<String> cmd = new ArrayList<>(super.command(name, req, sessionForTemplate));
+        // Existing sandboxes may still have an older agents/opencode/agent.json without {attachments:--file}.
+        if ("ask".equals(name) && req.attachments() != null && !req.attachments().isEmpty()
+                && !cmd.contains("--file") && !cmd.contains("-f")) {
+            for (String path : req.attachments()) {
+                if (path != null && !path.isBlank()) {
+                    cmd.add("--file");
+                    cmd.add(path);
+                }
+            }
+        }
+        return cmd;
     }
 
     /**

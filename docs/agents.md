@@ -28,6 +28,10 @@ through command templates. No code is needed to change a flag or a version.
 ```
 
 - `image.Containerfile` next to it installs the CLI on top of the base image (`RUN npm install -g my-agent@1.2.3`).
+  The image is built by `setup.sh build`, but only for the agents `profile.json` lists under `agents.enabled`.
+  Logging in runs that image, so it has to exist first; when it does not, the login says so and names the image
+  instead of letting Podman read `localhost/lyngvi-<id>` as a registry to pull from. One agent's image failing to
+  build no longer stops the others — the build reports at the end which agents are without one.
 - `AGENTS.d/*.md` are appended to the sandbox's `AGENTS.md` when the agent is enabled.
 - `skillsDir` is optional: the directory *inside* `configDir` where the agent reads skills from — `skills` for
   Claude Code, `config/opencode/skills` for OpenCode, whose global skills live under `$XDG_CONFIG_HOME`
@@ -39,8 +43,14 @@ through command templates. No code is needed to change a flag or a version.
   flag on a new conversation and the second when resuming one. The prompt arrives on stdin.
 - The stream mapper turns the CLI's JSON lines into the event contract (`start`, `text`, `reasoning`,
   `tool_start`, `tool_end`, `notice`, `usage`, `error`, `done`); Claude Code's and OpenCode's mappers live in
-  `lyngvi-core` (`agents/ClaudeStreamMapper`, `agents/OpenCodeStreamMapper`). A new CLI with a different
-  stream needs a mapper class; everything else is `agent.json`.
+  `lyngvi-core` (`agents/ClaudeStreamMapper`, `agents/OpenCodeStreamMapper`). `"mapper"` names which one reads
+  this agent's output — `claude-stream-json` (the default when the field is absent) or `opencode-json`,
+  the names in `agents/StreamMappers`. A CLI that prints one of those formats therefore needs no Java at all:
+  the registry gives any `agent.json` it has no class for a `DeclarativeCliAdapter`, which is the descriptor
+  and nothing else. `agents/antigravity/` is bundled that way. Only a CLI printing a stream neither mapper
+  understands needs a class of its own, and then an id-specific branch in `AdapterRegistry`.
+  A name that is not in `StreamMappers.names()` is an error when the registry is built, rather than an agent
+  that answers nothing.
 - An empty login command means the mode is configured with a credential file in `state/agents/<id>/env`
   (`authFiles` names the variable).
 - `commands.models` is optional. Without it the `models` array is the whole list. With it, the command runs in a
@@ -111,7 +121,10 @@ An agent gets that offer by declaring where its provider lives:
 ```
 
 The file it writes is `state/agents/<id>/<configFile>` — for opencode that directory is `XDG_CONFIG_HOME` in the
-agent's containers, so the same file is read by `opencode models` and by the session. It can be written by hand
+agent's containers, so the same file is read by `opencode models` and by the session. Each model can also declare its
+own context length (`limit.context`), or inherit a provider-level default set in the «Local models…» dialog; the
+effective value is written to `limit.context` on every model in `opencode.json`, while the provider default itself is
+kept in `state/agents/<id>/local-models.json` so `opencode.json` stays within OpenCode's schema. It can be written by hand
 just as well; `agents/opencode/opencode.example.json` is the starting point:
 
 ```json

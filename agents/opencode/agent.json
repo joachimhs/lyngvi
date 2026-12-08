@@ -39,7 +39,7 @@
     { "id": "anthropic/claude-opus-4-1", "label": "Claude Opus 4.1 (Anthropic)", "default": false }
   ],
   "commands": {
-    "ask": ["opencode", "run", "--format", "json", "--auto", "{model:--model}", "{session:|--session}"],
+    "ask": ["opencode", "run", "--format", "json", "--auto", "{model:--model}", "{session:|--session}", "{attachments:--file}"],
     "suggest": ["opencode", "run", "--format", "json", "--auto", "{model:--model}"],
     "models": ["opencode", "models"],
     "login": {

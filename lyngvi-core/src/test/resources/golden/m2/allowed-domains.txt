@@ -3,6 +3,20 @@
 # profile
 registry.npmjs.org
 # agents
+accounts.google.com  # antigravity
+oauth2.googleapis.com  # antigravity
+www.googleapis.com  # antigravity
+cloudcode-pa.googleapis.com  # antigravity
+daily-cloudcode-pa.googleapis.com  # antigravity
+aicode.googleapis.com  # antigravity
+businessaicode.googleapis.com  # antigravity
+content-autofill.googleapis.com  # antigravity
+generativelanguage.googleapis.com  # antigravity
+aiplatform.googleapis.com  # antigravity
+play.googleapis.com  # antigravity
+www.gstatic.com  # antigravity
+lh3.googleusercontent.com  # antigravity
+antigravity.google  # antigravity
 api.anthropic.com  # claude-code
 claude.ai  # claude-code
 console.anthropic.com  # claude-code

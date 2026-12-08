@@ -95,11 +95,21 @@ public final class UsageFormatter {
         return String.join(" · ", parts);
     }
 
+    /** Effective output throughput, e.g. {@code 42.5 tok/s} or {@code 125 tok/s}; empty when unknown. */
+    public static String tokensPerSecond(long outputTokens, Long durationMs) {
+        if (outputTokens <= 0 || durationMs == null || durationMs <= 0) return "";
+        double tps = outputTokens * 1000.0 / durationMs;
+        if (tps >= 100) return Math.round(tps) + " tok/s";
+        return String.format(Locale.ROOT, "%.1f tok/s", tps);
+    }
+
     public static String summary(Conversation.Usage u) {
         if (u == null) return "";
         List<String> parts = new ArrayList<>();
         parts.add("in " + count(u.input()));
         parts.add("out " + count(u.output()));
+        String speed = tokensPerSecond(u.output(), u.durationMs());
+        if (!speed.isEmpty()) parts.add(speed);
         if (u.cacheRead() > 0 || u.cacheWrite() > 0) parts.add("cache " + count(u.cacheRead() + u.cacheWrite()));
         if (u.costUsd() != null) parts.add(cost(u.costUsd()));
         String ctx = context(u.contextUsed(), u.contextMax());

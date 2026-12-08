@@ -23,7 +23,7 @@ class ProfileLoaderTest {
         assertThat(p.name()).isEqualTo("default");
         assertThat(p.language()).isEqualTo("en");
         assertThat(p.agents().defaultAgent()).isEqualTo("claude-code");
-        assertThat(p.agents().enabled()).containsExactly("claude-code", "opencode");
+        assertThat(p.agents().enabled()).containsExactly("claude-code", "opencode", "antigravity");
         assertThat(p.toolchains()).containsExactly("node22");
         assertThat(p.egress().allow()).containsExactly("registry.npmjs.org");
         assertThat(p.egress().usesBundledBlocklist()).isTrue();

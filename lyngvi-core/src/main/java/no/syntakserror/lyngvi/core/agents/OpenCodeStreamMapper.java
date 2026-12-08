@@ -27,6 +27,14 @@ final class OpenCodeStreamMapper implements StreamMapper {
     private final Set<String> runningTools = new HashSet<>();
     private boolean started;
     private boolean done;
+    private Long stepStartMs;
+    private long stepToolMs;
+    private long totalInput;
+    private long totalOutput;
+    private long totalCacheRead;
+    private long totalCacheWrite;
+    private Double totalCost;
+    private long totalModelMs;
 
     OpenCodeStreamMapper(String agentId) {
         this.agentId = agentId;
@@ -67,6 +75,11 @@ final class OpenCodeStreamMapper implements StreamMapper {
                     String text = part.path("text").asText("");
                     if (!text.isBlank()) out.add(AgentEvent.reasoning(text));
                 }
+                case "step-start" -> {
+                    long ts = n.path("timestamp").asLong(0);
+                    stepStartMs = ts > 0 ? ts : null;
+                    stepToolMs = 0;
+                }
                 case "tool" -> {
                     String id = part.path("callID").asText(part.path("id").asText(""));
                     JsonNode state = part.path("state");
@@ -76,8 +89,37 @@ final class OpenCodeStreamMapper implements StreamMapper {
                         out.add(AgentEvent.toolStart(id, part.path("tool").asText(""), state.path("input").toString()));
                     }
                     if (status.equals("completed") || status.equals("error")) {
+                        JsonNode time = state.path("time");
+                        long start = time.path("start").asLong(0);
+                        long end = time.path("end").asLong(0);
+                        if (start > 0 && end > start) stepToolMs += (end - start);
                         out.add(AgentEvent.toolEnd(id, state.path("output").asText(state.path("error").asText("")), status.equals("error")));
                         runningTools.remove(id);
+                    }
+                }
+                case "step-finish" -> {
+                    if (stepStartMs != null) {
+                        long endTs = n.path("timestamp").asLong(0);
+                        if (endTs > stepStartMs) {
+                            long wallMs = endTs - stepStartMs;
+                            long modelMs = wallMs - stepToolMs;
+                            totalModelMs += modelMs > 0 ? modelMs : wallMs;
+                        }
+                        stepStartMs = null;
+                        stepToolMs = 0;
+                    }
+                    if (part.has("tokens")) {
+                        JsonNode t = part.path("tokens");
+                        totalInput += t.path("input").asLong(0);
+                        totalOutput += t.path("output").asLong(0) + t.path("reasoning").asLong(0);
+                        totalCacheRead += t.path("cache").path("read").asLong(0);
+                        totalCacheWrite += t.path("cache").path("write").asLong(0);
+                        if (part.hasNonNull("cost")) {
+                            double c = part.path("cost").asDouble(0);
+                            if (c > 0) totalCost = totalCost == null ? c : totalCost + c;
+                        }
+                        out.add(AgentEvent.usage(totalInput, totalOutput, totalCacheRead, totalCacheWrite,
+                                totalCost, null, null, totalModelMs > 0 ? totalModelMs : null));
                     }
                 }
                 default -> { }
@@ -87,8 +129,13 @@ final class OpenCodeStreamMapper implements StreamMapper {
         JsonNode info = props.path("info");
         if (type.startsWith("message") && info.has("tokens")) {
             JsonNode t = info.path("tokens");
-            out.add(AgentEvent.usage(t.path("input").asLong(0), t.path("output").asLong(0), t.path("cache").path("read").asLong(0),
-                    t.path("cache").path("write").asLong(0), info.hasNonNull("cost") ? info.path("cost").asDouble() : null, null, null));
+            Long durationMs = null;
+            long created = info.path("time").path("created").asLong(0);
+            long completed = info.path("time").path("completed").asLong(0);
+            if (created > 0 && completed > created) durationMs = completed - created;
+            out.add(AgentEvent.usage(t.path("input").asLong(0), t.path("output").asLong(0) + t.path("reasoning").asLong(0),
+                    t.path("cache").path("read").asLong(0), t.path("cache").path("write").asLong(0),
+                    info.hasNonNull("cost") ? info.path("cost").asDouble() : null, null, null, durationMs));
             if (info.has("finish")) {
                 out.add(AgentEvent.done("end_turn"));
                 done = true;

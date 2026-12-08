@@ -12,6 +12,7 @@ import no.syntakserror.lyngvi.gateway.api.Allowlist;
 import no.syntakserror.lyngvi.gateway.api.GatewayException;
 import no.syntakserror.lyngvi.gateway.api.GatewayPlugin;
 import no.syntakserror.lyngvi.gateway.api.Health;
+import no.syntakserror.lyngvi.gateway.api.HostServiceSpec;
 import no.syntakserror.lyngvi.gateway.api.Instance;
 import no.syntakserror.lyngvi.gateway.api.Json;
 import no.syntakserror.lyngvi.gateway.api.Log;
@@ -20,6 +21,7 @@ import no.syntakserror.lyngvi.gateway.api.Request;
 import no.syntakserror.lyngvi.gateway.api.Route;
 import no.syntakserror.lyngvi.gateway.api.TextUtil;
 import no.syntakserror.lyngvi.gateway.api.Upstream;
+import no.syntakserror.lyngvi.gateway.api.UpstreamCredentials;
 
 /** One manifest instance wired to its plugin: config, upstream, allowlist and compiled routes. */
 public final class InstanceRuntime implements PluginContext {
@@ -44,6 +46,7 @@ public final class InstanceRuntime implements PluginContext {
     private final Config config;
     private final Object pluginConfig;
     private final Upstream upstream;
+    private final UpstreamCredentials credentials;
     private final Allowlist allowlist;
     private final MaskedLog log;
     private final Json json = new JacksonJson();
@@ -60,15 +63,19 @@ public final class InstanceRuntime implements PluginContext {
         this.config = config;
         this.log = parentLog.child("[" + instance.id() + "]");
         this.pluginConfig = convertConfig(plugin, instance);
+        HostServiceSpec hostSpec = plugin.hostService();
         String baseUrl = instance.baseUrlEnv() == null ? null : secrets.value(instance.baseUrlEnv());
+        String username = secrets.value(instance.userEnvName());
         String secret = secrets.read(instance.secret());
         this.secretPresent = secret != null;
         List<String> missingVars = new ArrayList<>();
         if (baseUrl == null) missingVars.add(instance.baseUrlEnv());
+        if (hostSpec != null && hostSpec.hasUsername() && username == null) missingVars.add(instance.userEnvName());
         if (secret == null && instance.secret() != null && instance.secret().env() != null) missingVars.add(instance.secret().env());
         this.missing = missingVars.isEmpty() ? null : String.join(", ", missingVars);
         String restBase = pluginConfig instanceof HttpPlugin.HttpConfig h ? h.restBaseOrDefault() : plugin.restBase(instance);
-        this.upstream = baseUrl == null ? null : upstreams.create(instance, baseUrl, restBase, secret, config, log);
+        this.upstream = hostSpec != null || baseUrl == null ? null : upstreams.create(instance, baseUrl, restBase, secret, config, log);
+        this.credentials = hostSpec != null && missingVars.isEmpty() ? new UpstreamCredentials(baseUrl, username, secret) : null;
         boolean enforced = config.allowlistEnforced() && (!(plugin instanceof HttpPlugin) || HttpPlugin.allowlistEnforced(instance));
         this.allowlist = new AllowlistStore(Path.of(config.allowlistDir()).resolve(instance.allowlist().file()),
                 instance.allowlist().label(), enforced, plugin.allowlistFor(instance), upstream, log);
@@ -175,6 +182,17 @@ public final class InstanceRuntime implements PluginContext {
     public Upstream upstream() {
         if (upstream == null) throw new GatewayException(503, "gateway not configured: missing " + missing, Map.of("adapter", instance.id()));
         return upstream;
+    }
+
+    @Override
+    public UpstreamCredentials credentials() {
+        if (plugin.hostService() == null) {
+            throw new UnsupportedOperationException("credentials are only available to non-HTTP host-service plugins");
+        }
+        if (credentials == null || !configured()) {
+            throw new GatewayException(503, "gateway not configured: missing " + missing, Map.of("adapter", instance.id()));
+        }
+        return credentials;
     }
 
     @Override

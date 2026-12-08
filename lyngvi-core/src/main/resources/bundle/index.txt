@@ -1,3 +1,6 @@
+agents/antigravity/AGENTS.d/10-antigravity.md
+agents/antigravity/agent.json
+agents/antigravity/image.Containerfile
 agents/claude-code/AGENTS.d/10-claude-code.md
 agents/claude-code/agent.json
 agents/claude-code/image.Containerfile
@@ -31,6 +34,7 @@ proxy/blocked-domains.txt
 proxy/squid.conf.template
 scripts/docker-entrypoint.sh
 scripts/fetch-cli.sh
+scripts/probe-antigravity.sh
 setup.sh
 templates/.env.example
 templates/AGENTS.md.template

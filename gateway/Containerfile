@@ -4,7 +4,7 @@
 
 FROM docker.io/eclipse-temurin:25-jdk@sha256:e787e08ef76f4c16866108cd7f9fcd96a68eef3ac6cc76866897d4d02d5a2262 AS jre
 RUN "$JAVA_HOME/bin/jlink" \
-      --add-modules java.base,java.net.http,jdk.httpserver,jdk.crypto.ec,java.xml,java.logging,jdk.unsupported \
+      --add-modules java.base,java.net.http,jdk.httpserver,jdk.crypto.ec,java.xml,java.logging,java.sql,java.naming,java.management,jdk.unsupported \
       --strip-debug --no-man-pages --no-header-files --compress zip-6 \
       --output /opt/jre
 

@@ -61,4 +61,17 @@ public interface GatewayPlugin {
     default HealthProbe health() {
         return HealthProbe.none();
     }
+
+    /**
+     * Non-null when this plugin connects to a non-HTTP service on the host machine (e.g. MySQL,
+     * PostgreSQL, Redis) instead of a remote HTTP upstream.
+     */
+    default HostServiceSpec hostService() {
+        return null;
+    }
+
+    /** Optional short usage hint rendered into {@code AGENTS.md} for instances of this plugin. */
+    default String agentHint(Instance instance) {
+        return null;
+    }
 }

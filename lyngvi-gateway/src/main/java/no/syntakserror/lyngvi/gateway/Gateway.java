@@ -51,6 +51,7 @@ public final class Gateway {
     public Gateway start() throws IOException {
         List<GatewayPlugin> builtIns = new ArrayList<>();
         builtIns.add(new HttpPlugin());
+        builtIns.add(new MySqlPlugin());
         builtIns.addAll(extraPlugins);
         Map<String, PluginLoader.Loaded> plugins = PluginLoader.load(Path.of(config.pluginDir()), builtIns, log);
         SecretStore secrets = new SecretStore(env, log);

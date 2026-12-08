@@ -25,9 +25,14 @@ public final class GatewayViewModel extends BaseViewModel {
 
     public void refresh() {
         call(() -> Map.entry(sandbox().gatewayService().list(), sandbox().gatewayService().plugins()), e -> {
-            instances.setAll(e.getKey());
             plugins.setAll(e.getValue());
+            instances.setAll(e.getKey());
         });
+    }
+
+    public GatewayPluginInfo pluginFor(String type) {
+        if (type == null) return null;
+        return plugins.stream().filter(p -> type.equals(p.type())).findFirst().orElse(null);
     }
 
     public void addInstance(String id, String plugin, String label, String hostname, List<String> aliases, String scheme, String mode, Map<String, Object> config) {
@@ -40,8 +45,17 @@ public final class GatewayViewModel extends BaseViewModel {
                 l -> { log.info("removed gateway instance " + id); instances.setAll(l); });
     }
 
+    public void setWriteAllowed(String id, boolean allowed) {
+        call(() -> { sandbox().gatewayService().setWriteAllowed(id, allowed); return sandbox().gatewayService().list(); },
+                l -> { log.info((allowed ? "enabled" : "disabled") + " write access for " + id + "; restart gateway to apply"); instances.setAll(l); });
+    }
+
     public void secretSet(String id, String baseUrl, String token) {
-        call(() -> { sandbox().gatewayService().secretSet(id, baseUrl, token); return sandbox().gatewayService().list(); },
+        secretSet(id, baseUrl, null, token);
+    }
+
+    public void secretSet(String id, String baseUrl, String username, String token) {
+        call(() -> { sandbox().gatewayService().secretSet(id, baseUrl, username, token); return sandbox().gatewayService().list(); },
                 l -> { log.info("secret updated for " + id); instances.setAll(l); });
     }
 

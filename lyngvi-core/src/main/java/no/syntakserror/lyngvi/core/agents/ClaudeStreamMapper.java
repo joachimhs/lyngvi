@@ -22,6 +22,7 @@ final class ClaudeStreamMapper implements StreamMapper {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final String agentId;
     private boolean done;
+    private boolean sawEvent;
     private String sessionId;
 
     ClaudeStreamMapper(String agentId) {
@@ -38,6 +39,7 @@ final class ClaudeStreamMapper implements StreamMapper {
         } catch (Exception e) {
             return out;
         }
+        sawEvent = true;
         String type = n.path("type").asText("");
         switch (type) {
             case "system" -> {
@@ -73,9 +75,11 @@ final class ClaudeStreamMapper implements StreamMapper {
             }
             case "result" -> {
                 JsonNode u = n.path("usage");
+                Long durationMs = positiveLong(n, "duration_api_ms");
+                if (durationMs == null) durationMs = positiveLong(n, "duration_ms");
                 out.add(AgentEvent.usage(u.path("input_tokens").asLong(0), u.path("output_tokens").asLong(0),
                         u.path("cache_read_input_tokens").asLong(0), u.path("cache_creation_input_tokens").asLong(0),
-                        n.hasNonNull("total_cost_usd") ? n.path("total_cost_usd").asDouble() : null, null, null));
+                        n.hasNonNull("total_cost_usd") ? n.path("total_cost_usd").asDouble() : null, null, null, durationMs));
                 String subtype = n.path("subtype").asText("success");
                 if (n.path("is_error").asBoolean(false) || !subtype.equals("success")) {
                     out.add(AgentEvent.error(subtype, n.hasNonNull("result") ? n.path("result").asText() : subtype.replace('_', ' ')));
@@ -90,6 +94,12 @@ final class ClaudeStreamMapper implements StreamMapper {
         return out;
     }
 
+    private static Long positiveLong(JsonNode n, String field) {
+        if (!n.hasNonNull(field)) return null;
+        long v = n.path(field).asLong(0);
+        return v > 0 ? v : null;
+    }
+
     static String contentText(JsonNode content) {
         if (content.isTextual()) return content.asText();
         StringBuilder sb = new StringBuilder();
@@ -101,9 +111,22 @@ final class ClaudeStreamMapper implements StreamMapper {
 
     @Override
     public List<AgentEvent> finish(int exitCode, boolean cancelled) {
+        return finish(exitCode, cancelled, null);
+    }
+
+    @Override
+    public List<AgentEvent> finish(int exitCode, boolean cancelled, String stderr) {
         if (done) return List.of();
         done = true;
         if (cancelled) return List.of(AgentEvent.done("cancelled"));
-        return List.of(AgentEvent.error("AGENT_EXIT", "claude ended with exit code " + exitCode + " without a result"), AgentEvent.done("error"));
+        // Exiting 0 having printed not one line is its own failure, and worth saying so: it is how a CLI that
+        // will not run without a terminal ends, and how Antigravity ends when it soft-denies an action it could
+        // not get approved. Reported as 'ended without a result' it reads like an answer that was simply empty.
+        String msg = exitCode == 0 && !sawEvent
+                ? agentId + " exited 0 without printing a single event — it may need a terminal to run"
+                        + " non-interactively, or it declined an action it could not get approved"
+                : agentId + " ended with exit code " + exitCode + " without a result";
+        if (stderr != null && !stderr.isBlank()) msg += ": " + stderr.strip();
+        return List.of(AgentEvent.error("AGENT_EXIT", msg), AgentEvent.done("error"));
     }
 }

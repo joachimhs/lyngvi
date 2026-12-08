@@ -1,5 +1,6 @@
 package no.syntakserror.lyngvi.core.api;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -76,6 +77,24 @@ public final class AgentService {
 
     public AuthStatus status(String id) {
         return adapter(id).authStatus();
+    }
+
+    /**
+     * The file {@link #status} reads for a mode: {@code state/agents/<id>/} plus the agent's {@code authFiles}
+     * entry, or that directory's {@code env} file for a mode kept in an environment variable. Empty when the
+     * agent declares no credential for the mode.
+     *
+     * <p>It exists because the opposite of «logged in» is not «the login failed»: an agent whose CLI writes its
+     * credential somewhere other than {@code authFiles} says it has logged in, in its own terminal, while the
+     * sandbox keeps reporting «not logged in» — and the only thing that tells the two apart is the path. So a
+     * front-end that is waiting for a login can name it instead of waiting in silence.
+     */
+    public Optional<Path> credentialFile(String id, String mode) {
+        AgentDescriptor d = adapter(id).descriptor();
+        String m = mode == null || mode.isBlank() ? d.authModes().getFirst() : mode;
+        String spec = d.authFiles().get(m);
+        if (spec == null) return Optional.empty();
+        return Optional.of(sandbox.paths().agentState(id).resolve(spec.startsWith("env:") ? "env" : spec));
     }
 
     public List<Model> models(String id) {

@@ -6,13 +6,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import no.syntakserror.lyngvi.core.agents.ClaudeCodeAdapter;
+import no.syntakserror.lyngvi.core.agents.DeclarativeCliAdapter;
 import no.syntakserror.lyngvi.core.agents.MockAdapter;
 import no.syntakserror.lyngvi.core.agents.OpenCodeAdapter;
 
 /**
  * Built-in adapters plus external ones under {@code agents/<id>/adapter.sh}.
  * Built-ins driven by an {@code agent.json} (Claude Code, OpenCode) need that file in the sandbox;
- * an external adapter with the same id as a built-in one wins (spec §6.2).
+ * an external adapter with the same id as a built-in one wins (spec §6.2). Every other {@code agent.json}
+ * gets {@link DeclarativeCliAdapter}, so a new agent is its descriptor and nothing else.
  */
 public final class AdapterRegistry {
 
@@ -27,6 +29,11 @@ public final class AdapterRegistry {
                 adapters.put(d.id(), new ClaudeCodeAdapter(d, ctx));
             } else if (d.id().equals(OpenCodeAdapter.ID)) {
                 adapters.put(d.id(), new OpenCodeAdapter(d, ctx));
+            } else {
+                // Any other agent.json is its own description: the templates drive the CLI and 'mapper' says
+                // which stream it prints. Dropping it here instead would make a descriptor with a typo in its
+                // id look like an agent that simply cannot answer.
+                adapters.put(d.id(), new DeclarativeCliAdapter(d, ctx));
             }
         }
     }

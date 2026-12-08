@@ -1725,7 +1725,8 @@ public final class MainController {
         String selected = gatewayTabs.getSelectionModel().getSelectedItem() == null ? null : gatewayTabs.getSelectionModel().getSelectedItem().getText();
         gatewayTabs.getTabs().clear();
         for (GatewayInstanceInfo i : s.gateway().instances()) {
-            Tab t = new Tab(i.id(), new GatewayPane(s.gateway(), b, i));
+            var plugin = s.gateway().pluginFor(i.plugin());
+            Tab t = new Tab(i.id(), new GatewayPane(s.gateway(), b, i, plugin == null ? null : plugin.hostService()));
             t.setClosable(false);
             gatewayTabs.getTabs().add(t);
             if (i.id().equals(selected)) gatewayTabs.getSelectionModel().select(t);

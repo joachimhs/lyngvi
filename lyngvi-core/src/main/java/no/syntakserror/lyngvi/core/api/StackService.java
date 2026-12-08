@@ -83,21 +83,95 @@ public final class StackService {
         return new StackStatus(sandbox.config().subnetPrefix().orElse(null), services);
     }
 
-    /** Builds the base image (and the gateway image when it exists). Returns the base image reference. */
+    /**
+     * Builds the base image, every enabled agent's image and the gateway image when it exists. Returns the base
+     * image reference.
+     *
+     * <p>One agent's image failing does not stop the others: the agents are built in alphabetical order, and an
+     * agent that cannot be built — a CLI whose version is not pinned yet, a download the proxy denies — would
+     * otherwise leave every agent after it without an image, and nothing says which one. The failures are
+     * reported together when everything that can be built is built.
+     *
+     * <p>Every agent skipped is reported too, with the reason. An agent is skipped when it needs no image of its
+     * own, when {@code profile.json} does not enable it, or when its Containerfile has not been rendered — and
+     * the middle one is the trap: the sandbox's active {@code profile.json} is never overwritten by an upgrade,
+     * so an agent that ships later than the sandbox is not enabled in it, gets no image, and cannot be logged
+     * in to. Said out loud, that is one line to read; silent, it looks like the build ignoring an agent.
+     */
     public String build(boolean noCache, Consumer<String> onLine) {
         requireRendered();
+        requireAgentContainerfilesCurrent();
         String image = baseImage();
         podman.build(sandbox.paths().containerfile().getFileName(), image, noCache, onLine).requireSuccess("podman build");
+        List<String> failed = new ArrayList<>();
         for (AgentDescriptor agent : AgentDescriptor.readAll(sandbox.paths().agents())) {
-            if (!agent.hasImage() || !sandbox.profile().agents().enabled().contains(agent.id())) continue;
+            // An agent without a Containerfile of its own wants no image: nothing to report. The two below
+            // are the ones where an image is expected and does not appear, and the build used to pass over
+            // them without a word — so the only symptom was an image that "is not being built".
+            if (!agent.hasImage()) continue;
+            if (!sandbox.profile().agents().enabled().contains(agent.id())) {
+                onLine.accept("lyngvi: skipping the image for '" + agent.id() + "': it is not in profile.json"
+                        + " agents.enabled. Add it there and run 'setup.sh rebuild-config' to build it.");
+                continue;
+            }
             Path cf = sandbox.paths().agentContainerfile(agent.id());
-            if (!Files.isRegularFile(cf)) continue;
-            podman.build(sandbox.paths().root().relativize(cf), agentImage(agent.id()), noCache, onLine).requireSuccess("podman build " + agent.id());
+            if (!Files.isRegularFile(cf)) {
+                onLine.accept("lyngvi: skipping the image for '" + agent.id() + "': "
+                        + sandbox.paths().root().relativize(cf) + " has not been rendered. Run 'setup.sh rebuild-config'.");
+                continue;
+            }
+            if (!podman.build(sandbox.paths().root().relativize(cf), agentImage(agent.id()), noCache, onLine).success()) {
+                failed.add(agent.id());
+                onLine.accept("lyngvi: the image for '" + agent.id() + "' failed to build; continuing with the other agents.");
+            }
         }
         if (Files.isRegularFile(sandbox.paths().gatewayContainerfile())) {
             compose.build(List.of("gateway"), noCache, onLine);
         }
+        if (!failed.isEmpty()) {
+            throw new SandboxException(ErrorCode.EXTERNAL_COMMAND_FAILED,
+                    "The agent image failed to build for: " + String.join(", ", failed)
+                            + " (the base image and the other agents are built; see the build output above)",
+                    Map.of("agents", failed));
+        }
         return image;
+    }
+
+    /**
+     * Refuses to build when an agent's {@code image.Containerfile} has been edited since
+     * {@code rebuild-config} last rendered it. The build reads the rendered copy under
+     * {@code image/agents/}, never the source, so editing the source and running only {@code build}
+     * silently builds the previous content — the change reads as applied and is not.
+     *
+     * <p>The comparison is on content, not timestamps: the renderer leaves a file it would write
+     * unchanged alone, so an mtime check calls a current file stale, and an edit that restores an
+     * older copy carries an older mtime than the render it invalidates. The rendered file ends with
+     * the fragment verbatim, which makes the content check exact.
+     */
+    private void requireAgentContainerfilesCurrent() {
+        List<String> stale = new ArrayList<>();
+        for (AgentDescriptor agent : AgentDescriptor.readAll(sandbox.paths().agents())) {
+            if (!agent.hasImage() || !sandbox.profile().agents().enabled().contains(agent.id())) continue;
+            if (!renderedCarriesTheSource(sandbox.paths().agentContainerfile(agent.id()),
+                    agent.dir().resolve("image.Containerfile"))) {
+                stale.add(agent.id());
+            }
+        }
+        if (!stale.isEmpty()) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Run 'setup.sh rebuild-config' first: agents/" + String.join(", agents/", stale)
+                            + " have an image.Containerfile that is not the one rendered under image/agents/, and the build reads the rendered one",
+                    Map.of("agents", stale));
+        }
+    }
+
+    private static boolean renderedCarriesTheSource(Path rendered, Path source) {
+        try {
+            return Files.isRegularFile(rendered)
+                    && Files.readString(rendered).strip().endsWith(Files.readString(source).strip());
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 
     public boolean baseImageExists() {

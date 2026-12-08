@@ -146,7 +146,7 @@ public final class SessionContainer {
                 // The whole of /work is the session's volume: the working copies and the output the agent
                 // writes stay in it and never touch the host filesystem (spec §5.1).
                 "-v", SessionVolume.nameFor(c.container()) + ":" + SessionVolume.MOUNT + ":rw",
-                "-v", p.agentsMd() + ":/work/AGENTS.md:ro,z",
+                "-v", agentsMd(p, c.agent()) + ":/work/AGENTS.md:ro,z",
                 "-v", p.sessionAttachments(c.id()) + ":/work/_attachments:ro,z"));
         a.addAll(CacheVolumes.mounts(cacheProfile(c), p.projectName()));
         if (Files.isRegularFile(p.gatewayCert())) {
@@ -163,6 +163,16 @@ public final class SessionContainer {
         }
         a.addAll(List.of("-w", "/work", image(c), "sleep", "infinity"));
         return a;
+    }
+
+    /**
+     * The instructions this session's agent is given: its own rendered copy, which carries no other agent's
+     * section. A sandbox rendered by an older version has only the shared file, and that is what it gets —
+     * the same text it got before, rather than no instructions at all.
+     */
+    private static Path agentsMd(Paths p, String agentId) {
+        Path own = p.agentsMd(agentId);
+        return Files.isRegularFile(own) ? own : p.agentsMd();
     }
 
     /** The {@code --env-file} content: proxy, gateway, session id, mirrors. */

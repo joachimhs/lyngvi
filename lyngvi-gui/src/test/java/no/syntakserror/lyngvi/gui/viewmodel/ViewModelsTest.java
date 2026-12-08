@@ -65,7 +65,10 @@ class ViewModelsTest {
         ctx = new SandboxContext(platform, runner);
         ctx.init(tmp.resolve("sb"), Optional.empty(), List.of(repo), Optional.empty());
         Path profile = tmp.resolve("sb/profile.json");
-        Files.writeString(profile, Files.readString(profile).replace("\"enabled\": [\"claude-code\", \"opencode\"]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\"]"));
+        // The whole array, not one spelling of it: a literal silently stops matching when a bundled agent is
+        // added to the default profile, and then every conversation below runs without an enabled agent.
+        Files.writeString(profile, Files.readString(profile)
+                .replaceAll("\"enabled\": \\[[^]]*]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\"]"));
         ctx.reload();
         ctx.sandbox().sandboxService().rebuildConfig();
         errors = new ArrayList<>();
@@ -366,7 +369,7 @@ class ViewModelsTest {
         GatewayViewModel gw = new GatewayViewModel(ctx, async, log);
         gw.setErrorHandler(errors::add);
         gw.refresh();
-        assertThat(gw.plugins()).extracting(p -> p.type()).containsExactly("http", "confluence", "jira");
+        assertThat(gw.plugins()).extracting(p -> p.type()).containsExactly("http", "mysql", "confluence", "jira");
         gw.addInstance("wiki", "confluence", "Wiki", "wiki.gateway.local", List.of(), null, null, Map.of());
         assertThat(gw.instances()).extracting(i -> i.id()).containsExactly("wiki");
         gw.secretSet("wiki", "https://wiki.example.com", "tok");

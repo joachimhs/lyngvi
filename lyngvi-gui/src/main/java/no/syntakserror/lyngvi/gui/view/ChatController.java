@@ -729,6 +729,9 @@ public final class ChatController {
     private void showModels(String agent, String id) {
         ModelChoices.Groups groups = new ModelChoices.Groups(b.getString("gui.model.group.local"), b.getString("gui.model.group.other"));
         modelSelector.getItems().setAll(ModelChoices.dropdown(offered(), s.settings().favouriteModels(agent), id, groups));
+        // An agent that offers no catalogue is not an agent that cannot answer: no model is sent and it uses its
+        // own. An empty list says neither, so the prompt text does.
+        modelSelector.setPromptText(b.getString(offered().isEmpty() ? "gui.session.new.model.none" : "gui.session.new.model.auto"));
         modelSelector.setValue(modelSelector.getItems().stream().filter(c -> c.id().equals(id)).findFirst().orElse(null));
         updateFavouriteButton();
     }

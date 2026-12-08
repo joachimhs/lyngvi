@@ -33,6 +33,9 @@
       internal:
         ipv4_address: {{PREFIX}}.10
       external: {}
+    # Reaches host-machine services (e.g. a dev MySQL database) via host-service plugins.
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
     mem_limit: ${GATEWAY_MEM_LIMIT:-256m}
     cpus: ${GATEWAY_CPU_LIMIT:-1.0}
     read_only: true

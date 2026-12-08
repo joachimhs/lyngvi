@@ -207,6 +207,21 @@ public final class ConfigService {
         });
     }
 
+    /** Adds or removes an instance id from {@code gateway.allowWrite} in the sandbox's {@code profile.json}. */
+    void setGatewayAllowWrite(String id, boolean allowed) {
+        List<String> current = new ArrayList<>(sandbox.profile().gateway().allowWrite());
+        if (allowed) {
+            if (!current.contains(id)) current.add(id);
+        } else {
+            current.remove(id);
+        }
+        updateProfile(root -> {
+            com.fasterxml.jackson.databind.node.ObjectNode gw = root.with("gateway");
+            com.fasterxml.jackson.databind.node.ArrayNode arr = gw.putArray("allowWrite");
+            current.stream().distinct().forEach(arr::add);
+        });
+    }
+
     private void updateProfile(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> edit) {
         Path json = sandbox.paths().profileJson();
         try {

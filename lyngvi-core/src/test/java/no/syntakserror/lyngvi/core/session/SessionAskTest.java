@@ -51,8 +51,10 @@ class SessionAskTest {
         Platform platform = new Platform(Platform.Os.LINUX, tmp.resolve("home"), Map.of("XDG_STATE_HOME", tmp.resolve("xdg").toString()), 1234, 5678);
         Sandbox.init(tmp.resolve("sb"), new InitOptions(Optional.empty(), List.of(repo), Optional.empty(), false), platform, runner);
         Path profile = tmp.resolve("sb/profile.json");
+        // Replace the whole array rather than one spelling of it: a literal here silently stops matching when a
+        // bundled agent is added to the default profile, and then every test below fails on 'mock is not enabled'.
         Files.writeString(profile, Files.readString(profile)
-                .replace("\"enabled\": [\"claude-code\", \"opencode\"]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\", \"mock-sh\", \"ghost\"]"));
+                .replaceAll("\"enabled\": \\[[^]]*]", "\"enabled\": [\"claude-code\", \"opencode\", \"mock\", \"mock-sh\", \"ghost\"]"));
         sandbox = Sandbox.open(tmp.resolve("sb"), platform, runner);
         new Renderer(sandbox).render();
         sessions = sandbox.sessionService();
@@ -248,5 +250,24 @@ class SessionAskTest {
         assertThat(agents.models("claude-code")).extracting("id").containsExactly("sonnet", "opus", "fable", "haiku");
         assertThat(agents.status("mock-sh").account()).isEqualTo("mock");
         assertThatThrownBy(() -> agents.models("ghost")).isInstanceOf(SandboxException.class);
+    }
+
+    /**
+     * What a front-end waiting for a login can point at. «Logged in» is a file appearing under
+     * {@code state/agents/<id>/}, so a login that succeeds in the agent's own terminal and a sandbox that
+     * goes on saying «not logged in» differ in nothing but this path — and a dialog that cannot name it
+     * leaves the human with no way to tell the two apart.
+     */
+    @Test
+    void credentialFileNamesWhatTheLoginStateIsReadFrom() {
+        AgentService agents = sandbox.agentService();
+        Path state = sandbox.paths().agentState("claude-code");
+
+        assertThat(agents.credentialFile("claude-code", "subscription")).contains(state.resolve(".credentials.json"));
+        // A mode kept in an environment variable is read from the agent's env file, not from one of its own.
+        assertThat(agents.credentialFile("claude-code", "api-key")).contains(state.resolve("env"));
+        // No mode given is the mode the login defaults to: the first the descriptor declares.
+        assertThat(agents.credentialFile("claude-code", null)).contains(state.resolve(".credentials.json"));
+        assertThat(agents.credentialFile("claude-code", "nonesuch")).isEmpty();
     }
 }

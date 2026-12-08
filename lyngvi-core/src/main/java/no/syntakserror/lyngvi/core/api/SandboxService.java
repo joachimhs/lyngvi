@@ -87,7 +87,23 @@ public final class SandboxService {
         }
     }
 
+    /**
+     * Re-renders every generated file, and makes the running proxy re-read the allowlist it just wrote.
+     *
+     * <p>Squid reads {@code allowed-domains.txt} at start and on reload, and nothing else here reloads it:
+     * {@code domain add} and {@code domain remove} do it for their own edit, but the entries this renders —
+     * the profile's and every enabled agent's — arrived without one. So a host added to an {@code agent.json}
+     * and rebuilt was on the list, visible in {@code domain list}, and still denied by the proxy serving the
+     * ACL it loaded before. A failed reload is not fatal: the file is right either way, and it applies when
+     * the proxy next starts.
+     */
     public RenderReport rebuildConfig() {
-        return new Renderer(sandbox).render();
+        RenderReport report = new Renderer(sandbox).render();
+        try {
+            sandbox.stackService().reloadProxy();
+        } catch (RuntimeException ignored) {
+            // no proxy running, or Podman out of reach; the rendered file stands
+        }
+        return report;
     }
 }

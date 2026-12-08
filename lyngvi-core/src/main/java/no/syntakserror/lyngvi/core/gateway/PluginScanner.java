@@ -13,6 +13,7 @@ import no.syntakserror.lyngvi.core.api.ErrorCode;
 import no.syntakserror.lyngvi.core.api.SandboxException;
 import no.syntakserror.lyngvi.core.contract.GatewayPluginInfo;
 import no.syntakserror.lyngvi.gateway.api.GatewayPlugin;
+import no.syntakserror.lyngvi.gateway.api.HostServiceSpec;
 
 /**
  * Discovers plugin types on the host the same way the runtime does: {@link ServiceLoader} over each jar in
@@ -20,15 +21,18 @@ import no.syntakserror.lyngvi.gateway.api.GatewayPlugin;
  */
 public final class PluginScanner {
 
-    /** The runtime's built-in plugin; it is not a jar. */
-    public static final GatewayPluginInfo HTTP = new GatewayPluginInfo("http", "Generic HTTP", "entries", GatewayPlugin.API_VERSION, "builtin", null);
+    /** The runtime's built-in plugins; they are not jars. */
+    public static final GatewayPluginInfo HTTP = new GatewayPluginInfo("http", "Generic HTTP", "entries", GatewayPlugin.API_VERSION, "builtin", null, null);
+    public static final GatewayPluginInfo MYSQL = new GatewayPluginInfo("mysql", "MySQL", "tables", GatewayPlugin.API_VERSION, "builtin", null,
+            new HostServiceSpec("mysql", 3306, true, true, "dev", "mysql.gateway.local"));
 
     private PluginScanner() {}
 
-    /** Built-in first, then every jar in the directory in name order. Broken jars are reported with an error message. */
+    /** Built-ins first, then every jar in the directory in name order. Broken jars are reported with an error message. */
     public static List<GatewayPluginInfo> scan(Path dir) {
         List<GatewayPluginInfo> out = new ArrayList<>();
         out.add(HTTP);
+        out.add(MYSQL);
         if (!Files.isDirectory(dir)) return out;
         List<Path> jars;
         try (Stream<Path> files = Files.list(dir)) {
@@ -61,7 +65,7 @@ public final class PluginScanner {
                     .lines().map(l -> l.replaceAll("#.*", "").strip()).filter(l -> !l.isEmpty()).toList();
             for (String cls : classes) {
                 GatewayPlugin p = (GatewayPlugin) Class.forName(cls, true, loader).getDeclaredConstructor().newInstance();
-                out.add(new GatewayPluginInfo(p.type(), p.label(), p.allowlistLabel(), p.apiVersion(), name, null));
+                out.add(new GatewayPluginInfo(p.type(), p.label(), p.allowlistLabel(), p.apiVersion(), name, null, p.hostService()));
             }
         } catch (IOException | ReflectiveOperationException | ServiceConfigurationError | RuntimeException | LinkageError e) {
             throw new SandboxException(ErrorCode.VALIDATION_FAILED, name + " is not a usable plugin jar: " + e.getMessage(), java.util.Map.of("file", jar.toString()));
