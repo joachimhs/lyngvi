@@ -1055,6 +1055,10 @@
 }
 .code-editor:focused { -fx-background-color: -app-surface; -fx-background-insets: 0; }
 .editor-header { -fx-background-color: -app-border, -app-canvas; -fx-background-insets: 0, 0 0 1 0; }
+.image-viewer { -fx-background-color: -app-bg; -fx-background-insets: 0; -fx-padding: 0; }
+.image-viewer > .viewport { -fx-background-color: transparent; }
+.image-viewer-canvas { -fx-background-color: transparent; }
+.zoom-percent { -fx-min-width: 52px; -fx-font-size: 12px; -fx-padding: 4 6 4 6; }
 .files-pane { }
 .files-sidebar { -fx-background-color: -app-canvas; }
 .files-sidebar .tree-view { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }

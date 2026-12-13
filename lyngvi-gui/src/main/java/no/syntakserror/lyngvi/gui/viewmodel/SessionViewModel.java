@@ -243,6 +243,12 @@ public final class SessionViewModel extends BaseViewModel {
         call(() -> { sandbox().sessionService().stop(id); return sandbox().sessionService().list(); }, sessions::setAll);
     }
 
+    /** Recreates the session's container from the latest image and configuration, keeping {@code /work} intact. */
+    public void recreateContainer(String id) {
+        call(() -> { sandbox().sessionService().recreate(id); return sandbox().sessionService().list(); },
+                s -> { log.info("recreated container for session " + id); sessions.setAll(s); });
+    }
+
     public void suggest(String id, Consumer<Suggestion> onSuggestion, Consumer<Throwable> onError) {
         call(() -> sandbox().sessionService().suggest(id), onSuggestion, onError);
     }

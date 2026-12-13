@@ -185,6 +185,19 @@ public final class StackService {
         return java.util.Optional.of(java.util.Arrays.stream(label.split(",")).map(String::strip).filter(t -> !t.isEmpty()).toList());
     }
 
+    /**
+     * True when {@code selectedToolchains} includes at least one custom fragment whose on-disk content no longer
+     * matches the digest baked into the built base image.
+     */
+    public boolean customToolchainsChanged(List<String> selectedToolchains) {
+        if (!baseImageExists() || !no.syntakserror.lyngvi.core.render.ContainerfileRenderer.hasCustomToolchain(selectedToolchains)) {
+            return false;
+        }
+        String built = podman.imageLabel(baseImage(), no.syntakserror.lyngvi.core.render.ContainerfileRenderer.TOOLCHAINS_HASH_LABEL).orElse("");
+        String current = no.syntakserror.lyngvi.core.render.ContainerfileRenderer.toolchainsDigest(sandbox.paths(), selectedToolchains);
+        return !current.equals(built);
+    }
+
     public void logs(String service, boolean follow, int tail, Consumer<String> onLine) {
         if (!SERVICES.contains(service)) {
             throw new SandboxException(ErrorCode.INVALID_ARGUMENT, "Unknown service '" + service + "' (proxy or gateway)", Map.of("service", service));

@@ -48,6 +48,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import no.syntakserror.lyngvi.core.config.ModelPricing;
 import no.syntakserror.lyngvi.core.config.ResourceLimits;
 import no.syntakserror.lyngvi.core.config.ResourcePreset;
 import no.syntakserror.lyngvi.core.contract.AgentInfo;
@@ -80,6 +81,7 @@ import no.syntakserror.lyngvi.gui.view.Languages;
 import no.syntakserror.lyngvi.gui.view.Syntax;
 import no.syntakserror.lyngvi.gui.view.LocalModelsDialog;
 import no.syntakserror.lyngvi.gui.view.LoginDialog;
+import no.syntakserror.lyngvi.gui.view.ModelPricingDialog;
 import no.syntakserror.lyngvi.gui.view.PresetChoices;
 import no.syntakserror.lyngvi.gui.view.SandboxChoices;
 import no.syntakserror.lyngvi.gui.view.SandboxWizard;
@@ -166,9 +168,27 @@ public final class MainController {
     @FXML private Tab settingsTab;
     @FXML private TabPane settingsTabs;
     @FXML private Tab generalSettingsTab;
+    @FXML private Tab pricingTab;
     @FXML private Tab syntaxTab;
     @FXML private RadioButton themeLightRadio;
     @FXML private RadioButton themeDarkRadio;
+    // settings: model pricing
+    @FXML private Label pricingFileLabel;
+    @FXML private TableView<PricingRow> pricingTable;
+    @FXML private TableColumn<PricingRow, String> pricingModelColumn;
+    @FXML private TableColumn<PricingRow, String> pricingInputColumn;
+    @FXML private TableColumn<PricingRow, String> pricingOutputColumn;
+    @FXML private TableColumn<PricingRow, String> pricingCacheReadColumn;
+    @FXML private TableColumn<PricingRow, String> pricingCacheWriteColumn;
+    @FXML private TextField pricingModelField;
+    @FXML private TextField pricingInputField;
+    @FXML private TextField pricingOutputField;
+    @FXML private TextField pricingCacheReadField;
+    @FXML private TextField pricingCacheWriteField;
+    @FXML private Button removePricingButton;
+    @FXML private Label pricingStatusLabel;
+
+    private record PricingRow(String model, ModelPricing.Rate rate) {}
     @FXML private HostController hostController;
     @FXML private ChatController chatController;
     @FXML private ChatController askController;
@@ -325,6 +345,7 @@ public final class MainController {
 
         setupTables();
         setupSkills();
+        setupPricing();
         setupSyntax();
         setupUsage();
         setupFilesWindow();
@@ -485,7 +506,11 @@ public final class MainController {
             if (tab == sandboxTab) s.stack().refresh();
             if (tab == accessTab) refreshSelectedAccessTab();
             if (tab == agentsTab) refreshSelectedAgentsTab();
-            if (tab == settingsTab && settingsTabs.getSelectionModel().getSelectedItem() == syntaxTab) refreshLanguages();
+            if (tab == settingsTab) {
+                Tab sub = settingsTabs.getSelectionModel().getSelectedItem();
+                if (sub == syntaxTab) refreshLanguages();
+                if (sub == pricingTab) refreshPricing();
+            }
         });
         accessTabs.getSelectionModel().selectedItemProperty().addListener((o, a, sub) -> {
             if (mainTabs.getSelectionModel().getSelectedItem() == accessTab) refreshSelectedAccessTab();
@@ -495,6 +520,7 @@ public final class MainController {
         });
         settingsTabs.getSelectionModel().selectedItemProperty().addListener((o, a, sub) -> {
             if (sub == syntaxTab) refreshLanguages();
+            if (sub == pricingTab) refreshPricing();
         });
         navChat.setSelected(true);
         // Each rail item is an icon over a one-word label. Without the label the rail still looks deliberate —
@@ -567,11 +593,17 @@ public final class MainController {
                     MenuItem remove = new MenuItem(m.get("gui.sandbox.container.remove"));
                     remove.setOnAction(e -> s.stack().removeOrphan(item.container()));
                     menu.getItems().add(remove);
-                } else if (item.running()) {
-                    MenuItem stop = new MenuItem(m.get("gui.sandbox.container.stop"));
-                    stop.setDisable(item.busy());
-                    stop.setOnAction(e -> s.stack().stopSession(item.sessionId()));
-                    menu.getItems().add(stop);
+                } else {
+                    if (item.running()) {
+                        MenuItem stop = new MenuItem(m.get("gui.sandbox.container.stop"));
+                        stop.setDisable(item.busy());
+                        stop.setOnAction(e -> s.stack().stopSession(item.sessionId()));
+                        menu.getItems().add(stop);
+                    }
+                    MenuItem recreate = new MenuItem(m.get("gui.sandbox.container.recreate"));
+                    recreate.setDisable(item.busy());
+                    recreate.setOnAction(e -> s.stack().recreateSession(item.sessionId()));
+                    menu.getItems().add(recreate);
                 }
                 row.setContextMenu(menu.getItems().isEmpty() ? null : menu);
             });
@@ -855,6 +887,139 @@ public final class MainController {
         });
     }
 
+    // ---- model pricing ----
+
+    private void setupPricing() {
+        pricingModelColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().model()));
+        pricingInputColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().rate() == null ? "—" : formatRate(c.getValue().rate().inputPerMillion())));
+        pricingOutputColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().rate() == null ? "—" : formatRate(c.getValue().rate().outputPerMillion())));
+        pricingCacheReadColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().rate() == null ? "—" : formatRate(c.getValue().rate().cacheReadPerMillion())));
+        pricingCacheWriteColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().rate() == null ? "—" : formatRate(c.getValue().rate().cacheWritePerMillion())));
+        removePricingButton.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> {
+                    PricingRow sel = pricingTable.getSelectionModel().getSelectedItem();
+                    return sel == null || sel.rate() == null;
+                },
+                pricingTable.getSelectionModel().selectedItemProperty()));
+        pricingTable.getSelectionModel().selectedItemProperty().addListener((o, a, row) -> {
+            if (row == null) return;
+            pricingModelField.setText(row.model());
+            if (row.rate() != null) {
+                pricingInputField.setText(formatRate(row.rate().inputPerMillion()));
+                pricingOutputField.setText(formatRate(row.rate().outputPerMillion()));
+                pricingCacheReadField.setText(formatRate(row.rate().cacheReadPerMillion()));
+                pricingCacheWriteField.setText(formatRate(row.rate().cacheWritePerMillion()));
+            } else {
+                pricingInputField.clear();
+                pricingOutputField.clear();
+                pricingCacheReadField.clear();
+                pricingCacheWriteField.clear();
+            }
+            pricingStatusLabel.setText("");
+        });
+        pricingFileLabel.setText(ModelPricing.fileInHome(s.ctx().platform().home()).toString());
+        refreshPricing();
+    }
+
+    private void refreshPricing() {
+        ModelPricing pricing = ModelPricing.inHome(s.ctx().platform().home());
+        s.agents().usedModels(used -> {
+            List<PricingRow> rows = new ArrayList<>();
+            pricing.rates().forEach((model, rate) -> rows.add(new PricingRow(model, rate)));
+            for (String model : used) {
+                if (pricing.forModel(model).isEmpty()) {
+                    rows.add(new PricingRow(model, null));
+                }
+            }
+            pricingTable.getItems().setAll(rows);
+        });
+    }
+
+    private void editModelPrice(String model) {
+        Path file = ModelPricing.fileInHome(s.ctx().platform().home());
+        ModelPricing current = ModelPricing.load(file);
+        ModelPricing.Rate existing = model == null ? null : current.forModel(model).orElse(null);
+        ModelPricingDialog.ask(stage, b, model, existing).ifPresent(res -> {
+            Map<String, ModelPricing.Rate> updated = new java.util.LinkedHashMap<>(current.rates());
+            updated.put(res.model(), res.rate());
+            try {
+                ModelPricing.save(file, updated);
+            } catch (java.io.IOException e) {
+                dialogs.error(Errors.map(e, m));
+                return;
+            }
+            refreshPricing();
+            if (s.ctx().isOpen()) {
+                s.sessions().refresh();
+                onRefreshUsage();
+            }
+        });
+    }
+
+    private static String formatRate(double value) {
+        return String.format(java.util.Locale.ROOT, "%.4f", value).replaceAll("0+$", "").replaceAll("\\.$", ".00");
+    }
+
+    @FXML private void onSavePricing() {
+        String model = pricingModelField.getText() == null ? "" : pricingModelField.getText().strip();
+        if (model.isEmpty()) return;
+        ModelPricing.Rate rate;
+        try {
+            rate = new ModelPricing.Rate(
+                    ModelPricing.parseRate(pricingInputField.getText()),
+                    ModelPricing.parseRate(pricingOutputField.getText()),
+                    ModelPricing.parseRate(pricingCacheReadField.getText()),
+                    ModelPricing.parseRate(pricingCacheWriteField.getText()));
+        } catch (IllegalArgumentException e) {
+            pricingStatusLabel.setText(m.get("gui.pricing.invalid"));
+            pricingStatusLabel.getStyleClass().setAll("status-warn");
+            return;
+        }
+        Path file = ModelPricing.fileInHome(s.ctx().platform().home());
+        Map<String, ModelPricing.Rate> updated = new java.util.LinkedHashMap<>(ModelPricing.load(file).rates());
+        updated.put(model, rate);
+        try {
+            ModelPricing.save(file, updated);
+        } catch (java.io.IOException e) {
+            dialogs.error(Errors.map(e, m));
+            return;
+        }
+        refreshPricing();
+        pricingStatusLabel.setText(m.get("gui.pricing.saved", model));
+        pricingStatusLabel.getStyleClass().setAll("status-done");
+        if (s.ctx().isOpen()) {
+            s.sessions().refresh();
+            onRefreshUsage();
+        }
+    }
+
+    @FXML private void onRemovePricing() {
+        PricingRow sel = pricingTable.getSelectionModel().getSelectedItem();
+        if (sel == null) return;
+        Path file = ModelPricing.fileInHome(s.ctx().platform().home());
+        Map<String, ModelPricing.Rate> updated = new java.util.LinkedHashMap<>(ModelPricing.load(file).rates());
+        updated.remove(sel.model());
+        try {
+            ModelPricing.save(file, updated);
+        } catch (java.io.IOException e) {
+            dialogs.error(Errors.map(e, m));
+            return;
+        }
+        refreshPricing();
+        pricingStatusLabel.setText("");
+        if (s.ctx().isOpen()) {
+            s.sessions().refresh();
+            onRefreshUsage();
+        }
+    }
+
+    @FXML private void onOpenModelPricing() {
+        navSettings.setSelected(true);
+        settingsTabs.getSelectionModel().select(pricingTab);
+        refreshPricing();
+        pricingModelField.requestFocus();
+    }
+
     // ---- syntax colours ----
 
     /**
@@ -1078,6 +1243,7 @@ public final class MainController {
     /** The usage sub-tab: an agent picker that loads on change, and a pane that draws the report. */
     private void setupUsage() {
         usagePane = new UsagePane(m);
+        usagePane.setOnSetPrice(this::editModelPrice);
         usageBox.getChildren().add(usagePane);
         usagePane.show(null);
         usageAgentChoice.getSelectionModel().selectedItemProperty().addListener((o, a, id) -> loadUsage(id));
@@ -1218,6 +1384,7 @@ public final class MainController {
             refreshMachine();
             refreshCert();
             refreshUpgradeButton();
+            refreshPricing();
         });
         chatController.setSandboxOpen(true);
         askController.setSandboxOpen(true);
@@ -1667,7 +1834,7 @@ public final class MainController {
         s.config().setProtectedBranches(branches, () -> {});
     }
 
-    /** One row per bundled fragment: the checkbox, and beside it what the fragment is for, when its header says. */
+    /** One row per fragment: checkbox, description, and view (bundled) or edit/delete (custom) actions. */
     private void renderToolchains() {
         if (savingToolchains) return; // the checkboxes are ahead of the saved list; they are re-read when the save lands
         toolchainBox.getChildren().clear();
@@ -1680,6 +1847,7 @@ public final class MainController {
             descriptions = Map.of(); // descriptions only; the checkboxes must appear whatever the fragments look like
         }
         for (String t : s.config().availableToolchains()) {
+            boolean bundled = s.config().isBundledToolchain(t);
             CheckBox cb = new CheckBox(t);
             cb.setSelected(selected.contains(t));
             cb.selectedProperty().addListener((o, a, v) -> saveToolchains());
@@ -1691,9 +1859,75 @@ public final class MainController {
                 what.setOnMouseClicked(e -> cb.fire()); // the description is part of the row, so it toggles too
                 row.getChildren().add(what);
             }
+            if (!bundled) {
+                Label badge = new Label("[" + m.get("gui.toolchain.custom.badge") + "]");
+                badge.getStyleClass().add("section-help");
+                row.getChildren().add(badge);
+            }
+            javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+            HBox.setHgrow(spacer, javafx.scene.layout.Priority.ALWAYS);
+            row.getChildren().add(spacer);
+            if (bundled) {
+                Button viewBtn = new Button();
+                viewBtn.setGraphic(Icon.of("eye"));
+                viewBtn.getStyleClass().add("icon-button");
+                viewBtn.setTooltip(new Tooltip(m.get("gui.toolchain.custom.view")));
+                viewBtn.setOnAction(e -> onViewToolchain(t));
+                row.getChildren().add(viewBtn);
+            } else {
+                Button editBtn = new Button(m.get("gui.toolchain.custom.edit"));
+                editBtn.setGraphic(Icon.of("file-text"));
+                editBtn.setOnAction(e -> onEditToolchain(t));
+                Button delBtn = new Button();
+                delBtn.setGraphic(Icon.of("trash"));
+                delBtn.getStyleClass().add("icon-button");
+                delBtn.setTooltip(new Tooltip(m.get("gui.toolchain.custom.delete")));
+                delBtn.setOnAction(e -> onDeleteToolchain(t));
+                row.getChildren().addAll(editBtn, delBtn);
+            }
             toolchainBox.getChildren().add(row);
         }
         refreshToolchainStatus();
+    }
+
+    @FXML private void onAddCustomToolchain() {
+        if (!s.ctx().isOpen()) return;
+        no.syntakserror.lyngvi.gui.view.CustomToolchainDialog.create(stage, b, s.config()::isBundledToolchain)
+                .ifPresent(r -> s.config().saveCustomToolchain(r.name(), r.description(), r.content(), r.note(), true,
+                        this::renderToolchains));
+    }
+
+    private void onEditToolchain(String name) {
+        if (!s.ctx().isOpen()) return;
+        try {
+            var frag = s.config().readToolchain(name);
+            no.syntakserror.lyngvi.gui.view.CustomToolchainDialog.edit(stage, b, frag)
+                    .ifPresent(r -> s.config().saveCustomToolchain(r.name(), r.description(), r.content(), r.note(), false,
+                            this::renderToolchains));
+        } catch (RuntimeException e) {
+            dialogs.error(Errors.map(e, m));
+        }
+    }
+
+    private void onViewToolchain(String name) {
+        if (!s.ctx().isOpen()) return;
+        try {
+            var frag = s.config().readToolchain(name);
+            no.syntakserror.lyngvi.gui.view.CustomToolchainDialog.view(stage, b, frag);
+        } catch (RuntimeException e) {
+            dialogs.error(Errors.map(e, m));
+        }
+    }
+
+    private void onDeleteToolchain(String name) {
+        if (!s.ctx().isOpen()) return;
+        if (!dialogs.confirm(
+                m.get("gui.toolchain.custom.delete.title"),
+                m.get("gui.toolchain.custom.delete.text", name),
+                m.get("gui.toolchain.custom.delete"))) {
+            return;
+        }
+        s.config().deleteCustomToolchain(name, this::renderToolchains);
     }
 
     private List<String> checkedToolchains() {
@@ -1739,11 +1973,12 @@ public final class MainController {
         else action.run();
     }
 
-    /** Compares the ticks with the built image: what is missing, what is left over, or nothing. */
+    /** Compares the ticks (and custom fragment contents) with the built image: what is missing, left over, or modified. */
     private void refreshToolchainStatus() {
         if (!s.ctx().isOpen()) return;
         List<String> checked = checkedToolchains();
-        s.config().imageToolchains(image -> {
+        s.config().imageToolchainState(checked, state -> {
+            Optional<List<String>> image = state.toolchains();
             List<String> parts = new ArrayList<>();
             boolean rebuild;
             if (image.isEmpty()) {
@@ -1754,6 +1989,7 @@ public final class MainController {
                 List<String> leftover = image.get().stream().filter(t -> !checked.contains(t)).sorted().toList();
                 if (!missing.isEmpty()) parts.add(m.get("gui.toolchain.status.missing", String.join(", ", missing)));
                 if (!leftover.isEmpty()) parts.add(m.get("gui.toolchain.status.leftover", String.join(", ", leftover)));
+                if (state.customModified()) parts.add(m.get("gui.toolchain.status.modified"));
                 rebuild = !parts.isEmpty();
                 if (rebuild) parts.add(m.get("gui.toolchain.status.rebuild"));
                 else parts.add(m.get("gui.toolchain.status.current"));

@@ -2,8 +2,8 @@
   "id": "opencode",
   "label": "OpenCode",
   "version": "2.0.0",
-  "pinnedCli": "1.18.29",
-  "verify": "Command templates and the JSON event mapping were written for opencode-ai 1.18.29; verify them when changing pinnedCli. 'opencode models' is parsed as one provider/model per line (OpenCodeAdapter.toModel); the models below are the fallback when it cannot be run. '--auto' is required: without it 'opencode run' answers every permission request with 'reject' (the default ruleset asks for any path outside the working directory, and for reading .env files), and the tool call fails with 'The user rejected permission to use this specific tool call'. The container is the permission boundary here, as it is for Claude Code's '--permission-mode bypassPermissions'. 'skillsDir' is the global skill location of this version, verified with 'opencode debug skill' against 1.18.29: it scans '{skill,skills}/**/SKILL.md' under $XDG_CONFIG_HOME/opencode, which is why the path starts with 'config/'.",
+  "pinnedCli": "2.5.0",
+  "verify": "Command templates and the JSON event mapping were verified against @opencode/cli 2.5.0 (OpenCode v2 moved from the npm package 'opencode-ai' to '@opencode/cli'). '--standalone' is passed on every invocation so the CLI runs a private in-process server instead of spawning a lingering 'opencode serve --service' background daemon inside the container. 'opencode models --standalone' is parsed as one provider/model per line (OpenCodeAdapter.toModel); the models below are the fallback when it cannot be run. '--auto' is required: without it 'opencode run' answers every permission request with 'reject' (the default ruleset asks for any path outside the working directory, and for reading .env files), and the tool call fails with 'The user rejected permission to use this specific tool call'. The container is the permission boundary here, as it is for Claude Code's '--permission-mode bypassPermissions'. 'skillsDir' is the global skill location of this version, verified from the server watcher logs against 2.5.0: it watches '$XDG_CONFIG_HOME/opencode/skills', which is why the path starts with 'config/'. Auth credentials in v2 are stored in 'data/opencode/opencode.db' (the 'credential' table) rather than 'data/opencode/auth.json' (which v2 still imports on first run); OpenCodeAdapter reads both.",
   "requires": ["node22"],
   "configDir": "/home/agent/.opencode-state",
   "skillsDir": "config/opencode/skills",
@@ -39,14 +39,14 @@
     { "id": "anthropic/claude-opus-4-1", "label": "Claude Opus 4.1 (Anthropic)", "default": false }
   ],
   "commands": {
-    "ask": ["opencode", "run", "--format", "json", "--auto", "{model:--model}", "{session:|--session}", "{attachments:--file}"],
-    "suggest": ["opencode", "run", "--format", "json", "--auto", "{model:--model}"],
-    "models": ["opencode", "models"],
+    "ask": ["opencode", "run", "--standalone", "--format", "json", "--auto", "{model:--model}", "{session:|--session}", "{attachments:--file}"],
+    "suggest": ["opencode", "run", "--standalone", "--format", "json", "--auto", "{model:--model}"],
+    "models": ["opencode", "models", "--standalone"],
     "login": {
-      "subscription": ["opencode", "auth", "login"],
-      "api-key": ["opencode", "auth", "login"]
+      "subscription": ["opencode", "auth", "login", "--standalone"],
+      "api-key": ["opencode", "auth", "login", "--standalone"]
     },
-    "logout": ["opencode", "auth", "logout"]
+    "logout": ["opencode", "auth", "logout", "--standalone"]
   },
   "authFiles": {
     "subscription": "data/opencode/auth.json",

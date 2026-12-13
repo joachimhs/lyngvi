@@ -94,6 +94,11 @@ public final class StackViewModel extends BaseViewModel {
         call(() -> sandbox().sessionService().stop(id), info -> { log.info("stopped container " + info.container().name()); refresh(); });
     }
 
+    /** Recreates the session's container from the latest image and configuration, keeping {@code /work} intact. */
+    public void recreateSession(String id) {
+        call(() -> sandbox().sessionService().recreate(id), info -> { log.info("recreated container " + info.container().name()); refresh(); });
+    }
+
     public void up() {
         up(s -> {}, this::fail);
     }

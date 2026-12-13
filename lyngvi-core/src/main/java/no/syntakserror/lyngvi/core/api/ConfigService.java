@@ -172,6 +172,140 @@ public final class ConfigService {
 
     private static final java.util.regex.Pattern FRAGMENT_HEADER =
             java.util.regex.Pattern.compile("#\\s*---\\s*toolchain:\\s*\\S+\\s*(?:\\((.*)\\))?\\s*---\\s*");
+    private static final java.util.regex.Pattern TOOLCHAIN_NAME =
+            java.util.regex.Pattern.compile("^[a-z0-9][a-z0-9._-]{0,63}$");
+    private static final java.util.Set<String> FORBIDDEN_DIRECTIVES =
+            java.util.Set.of("FROM", "ENTRYPOINT", "CMD");
+
+    /** One toolchain fragment: bundled (read-only) or user-defined under {@code image/fragments/}. */
+    public record ToolchainFragment(String name, String description, String content, String note, boolean bundled) {}
+
+    /** True when the fragment ships inside the Lyngvi bundle (and is therefore read-only). */
+    public boolean isBundledToolchain(String name) {
+        return name != null && no.syntakserror.lyngvi.core.template.Templates.index()
+                .contains("image/fragments/" + name + ".Containerfile");
+    }
+
+    /** Reads a bundled or custom toolchain fragment and its optional {@code .md} agent note. */
+    public ToolchainFragment readToolchain(String name) {
+        Path file = sandbox.paths().imageFragment(name);
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Unknown toolchain '" + name + "'", Map.of("toolchain", String.valueOf(name)));
+        }
+        try {
+            String raw = new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8);
+            String first = raw.lines().findFirst().orElse("");
+            java.util.regex.Matcher m = FRAGMENT_HEADER.matcher(first);
+            String description = (m.matches() && m.group(1) != null) ? m.group(1).strip() : "";
+            Path notePath = sandbox.paths().imageFragmentNote(name);
+            String note = java.nio.file.Files.isRegularFile(notePath)
+                    ? new String(java.nio.file.Files.readAllBytes(notePath), java.nio.charset.StandardCharsets.UTF_8)
+                    : "";
+            return new ToolchainFragment(name, description, raw, note, isBundledToolchain(name));
+        } catch (java.io.IOException e) {
+            throw new SandboxException(ErrorCode.INTERNAL, "Cannot read toolchain '" + name + "': " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Creates or updates a user-defined toolchain fragment under {@code image/fragments/}.
+     * Bundled toolchains cannot be overwritten; {@code FROM}, {@code ENTRYPOINT} and {@code CMD} are rejected so a
+     * fragment cannot replace the hardened base image or its entrypoint.
+     */
+    public ToolchainFragment saveCustomToolchain(String name, String description, String content, String note) {
+        String cleanName = name == null ? "" : name.strip();
+        if (!TOOLCHAIN_NAME.matcher(cleanName).matches()) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Invalid toolchain name '" + cleanName + "' (use lowercase letters, digits, '.', '_' or '-')",
+                    Map.of("toolchain", cleanName));
+        }
+        if (isBundledToolchain(cleanName)) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Cannot overwrite bundled toolchain '" + cleanName + "'",
+                    Map.of("toolchain", cleanName));
+        }
+        validateCustomToolchainContent(content);
+        String cleanDesc = description == null ? "" : description.replace('\n', ' ').replace('\r', ' ').strip();
+        String header = cleanDesc.isEmpty()
+                ? "# --- toolchain: " + cleanName + " ---"
+                : "# --- toolchain: " + cleanName + " (" + cleanDesc + ") ---";
+        String body = stripHeaderLine(content);
+        String fullContent = header + "\n" + body + (body.endsWith("\n") ? "" : "\n");
+        String cleanNote = note == null ? "" : note.strip();
+        Path file = sandbox.paths().imageFragment(cleanName);
+        Path notePath = sandbox.paths().imageFragmentNote(cleanName);
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Files.writeString(file, fullContent, java.nio.charset.StandardCharsets.UTF_8);
+            if (!cleanNote.isEmpty()) {
+                java.nio.file.Files.writeString(notePath, cleanNote + "\n", java.nio.charset.StandardCharsets.UTF_8);
+            } else {
+                java.nio.file.Files.deleteIfExists(notePath);
+            }
+        } catch (java.io.IOException e) {
+            throw new SandboxException(ErrorCode.INTERNAL, "Cannot save toolchain '" + cleanName + "': " + e.getMessage(), e);
+        }
+        return new ToolchainFragment(cleanName, cleanDesc, fullContent, cleanNote.isEmpty() ? "" : cleanNote + "\n", false);
+    }
+
+    /** Deletes a user-defined toolchain fragment and removes it from {@code profile.json} if selected. */
+    public void deleteCustomToolchain(String name) {
+        String cleanName = name == null ? "" : name.strip();
+        if (isBundledToolchain(cleanName)) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Cannot delete bundled toolchain '" + cleanName + "'",
+                    Map.of("toolchain", cleanName));
+        }
+        Path file = sandbox.paths().imageFragment(cleanName);
+        Path notePath = sandbox.paths().imageFragmentNote(cleanName);
+        try {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(notePath);
+        } catch (java.io.IOException e) {
+            throw new SandboxException(ErrorCode.INTERNAL, "Cannot delete toolchain '" + cleanName + "': " + e.getMessage(), e);
+        }
+        List<String> current = toolchains();
+        if (current.contains(cleanName)) {
+            List<String> remaining = current.stream().filter(t -> !t.equals(cleanName)).toList();
+            updateProfile(root -> {
+                com.fasterxml.jackson.databind.node.ArrayNode arr = root.putArray("toolchains");
+                remaining.forEach(arr::add);
+            });
+        }
+    }
+
+    /** Rejects blank content or directives that would replace the base image or entrypoint. */
+    public static void validateCustomToolchainContent(String content) {
+        if (content == null || content.isBlank()) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED, "Containerfile fragment must not be empty");
+        }
+        boolean hasInstruction = false;
+        for (String rawLine : content.split("\\R")) {
+            String line = rawLine.strip();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            hasInstruction = true;
+            String keyword = line.split("\\s+", 2)[0].toUpperCase(java.util.Locale.ROOT);
+            if (FORBIDDEN_DIRECTIVES.contains(keyword)) {
+                throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                        "Directive '" + keyword + "' is not allowed in a toolchain fragment",
+                        Map.of("directive", keyword));
+            }
+        }
+        if (!hasInstruction) {
+            throw new SandboxException(ErrorCode.VALIDATION_FAILED,
+                    "Containerfile fragment must contain at least one instruction");
+        }
+    }
+
+    private static String stripHeaderLine(String content) {
+        String normalized = content.replace("\r\n", "\n").replace("\r", "\n");
+        String[] lines = normalized.split("\n", 2);
+        if (lines.length > 0 && FRAGMENT_HEADER.matcher(lines[0]).matches()) {
+            return lines.length > 1 ? lines[1].stripLeading() : "";
+        }
+        return normalized.stripLeading();
+    }
 
     /** Rewrites {@code toolchains} in the sandbox's local {@code profile.json}; {@code rebuild-config} and {@code build} apply it. */
     public void setToolchains(List<String> toolchains) {

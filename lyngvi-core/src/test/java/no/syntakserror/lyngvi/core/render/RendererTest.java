@@ -324,4 +324,19 @@ class RendererTest {
         assertThat(Files.readString(sb.paths().allowedDomains())).contains("api.anthropic.com  # claude-code").contains("models.dev  # opencode").doesNotContain("sentry.io");
         assertThat(Files.readString(sb.paths().agentsMd())).contains("## Claude Code").contains("## OpenCode");
     }
+
+    @Test
+    void squidConfMatchesGoldenWithRaisedTimeouts(@TempDir Path tmp) throws Exception {
+        Sandbox sb = sandbox(tmp, runner());
+
+        new Renderer(sb).render();
+
+        String squid = Files.readString(sb.paths().squidConf());
+        assertThat(squid).isEqualTo(golden("squid.conf"));
+        assertThat(squid)
+                .contains("read_timeout 60 minutes")
+                .contains("write_timeout 60 minutes")
+                .contains("request_timeout 10 minutes")
+                .contains("forward_timeout 10 minutes");
+    }
 }

@@ -1,11 +1,18 @@
 package no.syntakserror.lyngvi.gui.view;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -24,10 +31,16 @@ import no.syntakserror.lyngvi.core.i18n.Messages;
 public final class UsagePane extends VBox {
 
     private final Messages m;
+    private Consumer<String> onSetPrice;
 
     public UsagePane(Messages messages) {
         this.m = messages;
         setSpacing(10);
+    }
+
+    /** Callback invoked when the user clicks «Set price…» on a model or already-run session row. */
+    public void setOnSetPrice(Consumer<String> onSetPrice) {
+        this.onSetPrice = onSetPrice;
     }
 
     /** Replaces the contents with {@code report}; {@code null} shows the "pick an agent" hint. */
@@ -96,10 +109,14 @@ public final class UsagePane extends VBox {
 
     private TableView<AgentUsageReport.Group> modelTable(AgentUsageReport report) {
         TableView<AgentUsageReport.Group> table = new TableView<>();
-        column(table, m.get("gui.usage.col.model"), 160, g -> g.key().isEmpty() ? m.get("gui.usage.nomodel") : g.key());
+        column(table, m.get("gui.usage.col.model"), 200, g -> g.key().isEmpty() ? m.get("gui.usage.nomodel") : g.key());
         column(table, m.get("gui.usage.col.turns"), 70, g -> String.valueOf(g.totals().turns()));
         column(table, m.get("gui.usage.col.tokens"), 90, g -> UsageFormatter.tokens(g.totals().tokens()));
         column(table, m.get("gui.usage.col.cost"), 90, g -> UsageFormatter.cost(g.totals().costUsd()));
+        if (onSetPrice != null) {
+            actionColumn(table, g -> g.key(), g -> g.totals().costUsd() == null);
+            attachPricingRowActions(table, AgentUsageReport.Group::key);
+        }
         table.getItems().setAll(report.byModel());
         table.setPrefHeight(rowHeight(report.byModel().size()));
         return table;
@@ -108,15 +125,69 @@ public final class UsagePane extends VBox {
     private TableView<AgentUsageReport.Session> sessionTable(AgentUsageReport report) {
         TableView<AgentUsageReport.Session> table = new TableView<>();
         column(table, m.get("gui.usage.col.session"), 220, AgentUsageReport.Session::title);
-        column(table, m.get("gui.usage.col.model"), 110, s -> s.model().isEmpty() ? m.get("gui.usage.nomodel") : s.model());
+        column(table, m.get("gui.usage.col.model"), 140, s -> s.model().isEmpty() ? m.get("gui.usage.nomodel") : s.model());
         column(table, m.get("gui.usage.col.turns"), 70, s -> String.valueOf(s.totals().turns()));
         column(table, m.get("gui.usage.col.tokens"), 90, s -> UsageFormatter.tokens(s.totals().tokens()));
         column(table, m.get("gui.usage.col.cost"), 90, s -> UsageFormatter.cost(s.totals().costUsd()));
         column(table, m.get("gui.usage.col.context"), 150, s -> UsageFormatter.context(s.contextUsed(), s.contextMax()));
         column(table, m.get("gui.usage.col.lastactive"), 130, s -> UsageFormatter.moment(s.lastActiveAt()));
+        if (onSetPrice != null) {
+            actionColumn(table, AgentUsageReport.Session::model, s -> s.totals().costUsd() == null);
+            attachPricingRowActions(table, AgentUsageReport.Session::model);
+        }
         table.getItems().setAll(report.sessions());
         table.setPrefHeight(rowHeight(report.sessions().size()));
         return table;
+    }
+
+    private <T> void actionColumn(TableView<T> table, Function<T, String> modelOf, Function<T, Boolean> unpriced) {
+        TableColumn<T, T> col = new TableColumn<>("");
+        col.setPrefWidth(115);
+        col.setSortable(false);
+        col.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue()));
+        col.setCellFactory(tc -> new TableCell<>() {
+            private final Button btn = new Button();
+            {
+                btn.getStyleClass().add("ghost");
+                btn.setOnAction(e -> {
+                    T item = getItem();
+                    if (item != null && onSetPrice != null) onSetPrice.accept(modelOf.apply(item));
+                });
+            }
+
+            @Override
+            protected void updateItem(T item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    return;
+                }
+                btn.setText(m.get(unpriced.apply(item) ? "gui.usage.setprice" : "gui.usage.editprice"));
+                setGraphic(btn);
+            }
+        });
+        table.getColumns().add(col);
+    }
+
+    private <T> void attachPricingRowActions(TableView<T> table, Function<T, String> modelOf) {
+        table.setRowFactory(tv -> {
+            TableRow<T> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 2 && !row.isEmpty() && onSetPrice != null) {
+                    onSetPrice.accept(modelOf.apply(row.getItem()));
+                }
+            });
+            row.itemProperty().addListener((o, a, item) -> {
+                if (item == null) {
+                    row.setContextMenu(null);
+                    return;
+                }
+                MenuItem setPrice = new MenuItem(m.get("gui.usage.setprice"));
+                setPrice.setOnAction(e -> { if (onSetPrice != null) onSetPrice.accept(modelOf.apply(item)); });
+                row.setContextMenu(new ContextMenu(setPrice));
+            });
+            return row;
+        });
     }
 
     private static <T> void column(TableView<T> table, String title, double width, Function<T, String> value) {

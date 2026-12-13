@@ -93,4 +93,26 @@ class AgentUsageReportTest {
         assertThat(info.usage().tokens()).isEqualTo(10L);
         assertThat(info.usage().costUsd()).isNull();
     }
+
+    @Test
+    void appliesManualPricingWhenApiReportedNoCostAndIncludesUnmeasuredAssistantTurns() {
+        Conversation local = conversation("l1", "opencode", "lmstudio/qwen3-30b", 500,
+                new Conversation.Usage(1_000_000, 500_000, 200_000, 0, null, null, null));
+        Conversation unmeasured = new Conversation(Conversation.CURRENT_SCHEMA_VERSION, "l2", "Old LM Studio", 1, 400, 400,
+                "opencode", null, "lmstudio/old-model", List.of(), null, "c-l2", Map.of(), List.of(),
+                List.of(
+                        new Conversation.Message("u1", "user", 1, "hi", List.of(), List.of(), null, null),
+                        new Conversation.Message("a1", "assistant", 2, "hello", List.of(), List.of(), null, "end_turn")));
+        var pricing = new no.syntakserror.lyngvi.core.config.ModelPricing(Map.of(
+                "lmstudio/qwen3-30b", new no.syntakserror.lyngvi.core.config.ModelPricing.Rate(0.5, 1.5, 0.1, 0.0)));
+
+        AgentUsageReport r = AgentUsageReport.of("opencode", "OpenCode", AgentUsage.unsupported(), List.of(local, unmeasured), pricing);
+
+        assertThat(r.local().turns()).isEqualTo(2);
+        // 1.0*0.5 + 0.5*1.5 + 0.2*0.1 = 0.5 + 0.75 + 0.02 = 1.27
+        assertThat(r.local().costUsd()).isCloseTo(1.27, org.assertj.core.api.Assertions.within(1e-9));
+        assertThat(r.byModel()).extracting(AgentUsageReport.Group::key)
+                .containsExactly("lmstudio/qwen3-30b", "lmstudio/old-model");
+        assertThat(r.sessions()).extracting(AgentUsageReport.Session::id).containsExactly("l1", "l2");
+    }
 }

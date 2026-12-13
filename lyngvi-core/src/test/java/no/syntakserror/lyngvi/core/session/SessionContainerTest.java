@@ -260,4 +260,41 @@ class SessionContainerTest {
         assertThat(runner.calls()).anyMatch(call -> call.size() > 1 && call.get(1).equals("start"));
         assertThat(runner.calls()).noneMatch(call -> call.size() > 1 && call.get(1).equals("run"));
     }
+
+    @Test
+    void recreatesStoppedContainerWhenTheImageWasRebuilt(@TempDir Path tmp) {
+        Sandbox rendered = sandbox(tmp, Platform.Os.LINUX);
+        Conversation c = conversation(rendered);
+        FakeRunner runner = new FakeRunner()
+                .ok("podman ps", "[{\"Names\":[\"" + c.container() + "\"],\"State\":\"exited\",\"Status\":\"Exited (0)\",\"Image\":\"img\"}]")
+                .ok("podman volume", "").ok("podman image exists", "")
+                .ok("podman inspect --format {{.Image}}", "sha256:old-image-id\n")
+                .ok("podman image inspect --format {{.Id}}", "sha256:new-image-id\n")
+                .ok("podman inspect", "HTTPS_PROXY=http://172.31.240.5:3128\n")
+                .ok(MOUNTS_FORMAT, c.container() + "-work\n")
+                .ok("podman rm", "").ok("podman run", "").ok("podman start", "");
+        Sandbox sb = Sandbox.open(tmp.resolve("sb"), platform(tmp, Platform.Os.LINUX), runner);
+
+        new SessionContainer(sb).start(c);
+
+        assertThat(runner.calls()).anyMatch(call -> call.size() > 1 && call.get(1).equals("rm"));
+        assertThat(runner.calls()).anyMatch(call -> call.size() > 1 && call.get(1).equals("run"));
+        assertThat(runner.calls()).noneMatch(call -> call.size() > 1 && call.get(1).equals("start"));
+    }
+
+    @Test
+    void recreateRemovesContainerAndStartsFreshWithoutRemovingVolume(@TempDir Path tmp) {
+        Sandbox rendered = sandbox(tmp, Platform.Os.LINUX);
+        Conversation c = conversation(rendered);
+        FakeRunner runner = new FakeRunner()
+                .ok("podman rm", "")
+                .ok("podman volume", "").ok("podman image exists", "")
+                .ok("podman run", "");
+        Sandbox sb = Sandbox.open(tmp.resolve("sb"), platform(tmp, Platform.Os.LINUX), runner);
+
+        assertThat(new SessionContainer(sb).recreate(c)).isEqualTo("running");
+        assertThat(runner.calls()).anyMatch(call -> call.size() > 1 && call.get(1).equals("rm"));
+        assertThat(runner.calls()).anyMatch(call -> call.size() > 1 && call.get(1).equals("run"));
+        assertThat(runner.calls()).noneMatch(call -> call.size() > 2 && call.get(1).equals("volume") && call.get(2).equals("rm"));
+    }
 }

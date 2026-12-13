@@ -103,7 +103,8 @@ class LocalModelConfigTest {
 
         Path file = ctx.paths().agentState("opencode").resolve("config/opencode/opencode.json");
         assertThat(file).isRegularFile();
-        assertThat(Files.readString(file)).contains("opencode.ai/config.json").contains("\"qwen-flash\"").contains("\"tool_call\"");
+        assertThat(Files.readString(file)).contains("opencode.ai/config.json").contains("\"qwen-flash\"").contains("\"tool_call\"")
+                .contains("\"timeout\" : false");
         assertThat(config.read(opencode()).models()).containsExactly("qwen-flash");
     }
 
@@ -307,6 +308,32 @@ class LocalModelConfigTest {
 
         String repaired = Files.readString(file);
         assertThat(repaired).contains("100000").contains("16384").contains("4096");
+    }
+
+    @Test
+    void ensureProviderTimeoutBackfillsFalseAndPreservesExplicitValues(@TempDir Path tmp) throws Exception {
+        AgentContext ctx = context(tmp, new FakeRunner());
+        LocalModelConfig config = new LocalModelConfig(ctx);
+        Path file = Files.createDirectories(ctx.paths().agentState("opencode").resolve("config/opencode"))
+                .resolve("opencode.json");
+        Files.writeString(file, """
+                {"provider":{"lmstudio":{"options":{"baseURL":"http://host.containers.internal:1234/v1"},
+                  "models":{"m1":{"name":"m1"}}}}}
+                """);
+
+        config.ensureProviderTimeout(opencode());
+        assertThat(Files.readString(file)).contains("\"timeout\" : false");
+
+        // An explicit user timeout is kept both by ensureProviderTimeout and by save.
+        Files.writeString(file, """
+                {"provider":{"lmstudio":{"options":{"baseURL":"http://host.containers.internal:1234/v1","timeout":600000},
+                  "models":{"m1":{"name":"m1"}}}}}
+                """);
+        config.ensureProviderTimeout(opencode());
+        assertThat(Files.readString(file)).contains("600000").doesNotContain("\"timeout\" : false");
+
+        config.save(opencode(), new LocalModelConfig.Settings("lmstudio", "http://host.containers.internal:1234/v1", List.of("m1")));
+        assertThat(Files.readString(file)).contains("600000").doesNotContain("\"timeout\" : false");
     }
 
     @Test

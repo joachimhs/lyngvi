@@ -77,6 +77,8 @@ public final class Icon extends StackPane {
             Map.entry("login", Spec.stroke("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4", "m10 17 5-5-5-5", "M15 12H3")),
             Map.entry("logout", Spec.stroke("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9")),
             Map.entry("search", Spec.stroke("M11 3a8 8 0 1 0 0 16 8 8 0 1 0 0-16Z", "m21 21-4.35-4.35")),
+            Map.entry("zoom-in", Spec.stroke("M11 3a8 8 0 1 0 0 16 8 8 0 1 0 0-16Z", "m21 21-4.35-4.35", "M11 8v6", "M8 11h6")),
+            Map.entry("zoom-out", Spec.stroke("M11 3a8 8 0 1 0 0 16 8 8 0 1 0 0-16Z", "m21 21-4.35-4.35", "M8 11h6")),
             Map.entry("terminal", Spec.stroke("m4 17 6-6-6-6", "M12 19h8")),
             Map.entry("activity", Spec.stroke("M22 12h-4l-3 9L9 3l-3 9H2")),
             Map.entry("file-text", Spec.stroke("M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M10 9H8", "M16 13H8", "M16 17H8")),

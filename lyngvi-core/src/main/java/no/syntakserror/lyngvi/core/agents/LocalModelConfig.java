@@ -357,13 +357,21 @@ public final class LocalModelConfig {
             return;
         }
         if (!(parsed instanceof ObjectNode root)) return;
-        JsonNode models = root.path("provider").path(spec.provider()).path("models");
-        if (!(models instanceof ObjectNode modelsObj)) return;
+        JsonNode providerNode = root.path("provider").path(spec.provider());
+        if (!(providerNode instanceof ObjectNode providerObj)) return;
         boolean changed = false;
-        var it = modelsObj.elements();
-        while (it.hasNext()) {
-            if (it.next() instanceof ObjectNode modelObj && ensureModelCapabilities(modelObj)) {
-                changed = true;
+        ObjectNode options = providerObj.with("options");
+        if (!options.has("includeUsage")) {
+            options.put("includeUsage", true);
+            changed = true;
+        }
+        JsonNode models = providerObj.path("models");
+        if (models instanceof ObjectNode modelsObj) {
+            var it = modelsObj.elements();
+            while (it.hasNext()) {
+                if (it.next() instanceof ObjectNode modelObj && ensureModelCapabilities(modelObj)) {
+                    changed = true;
+                }
             }
         }
         if (!changed) return;
@@ -395,6 +403,38 @@ public final class LocalModelConfig {
     }
 
     /**
+     * Backfills {@code options.timeout = false} on an already-configured local-model provider in {@code opencode.json}
+     * so long generations or slow time-to-first-token do not hit OpenCode's default 5-minute provider timeout.
+     * Explicit user values are never overwritten, and the file is only written when {@code timeout} was missing.
+     */
+    void ensureProviderTimeout(AgentDescriptor descriptor) {
+        AgentDescriptor.LocalModels spec = descriptor.localModels();
+        if (spec == null || spec.provider() == null || spec.provider().isBlank()
+                || spec.configFile() == null || spec.configFile().isBlank()) {
+            return;
+        }
+        Path file = ctx.paths().agentState(descriptor.id()).resolve(spec.configFile());
+        if (!Files.isRegularFile(file)) return;
+        JsonNode parsed;
+        try {
+            parsed = Jsonc.MAPPER.readTree(Files.readString(file));
+        } catch (Exception e) {
+            return;
+        }
+        if (!(parsed instanceof ObjectNode root)) return;
+        JsonNode provider = root.path("provider").path(spec.provider());
+        if (!(provider instanceof ObjectNode providerObj)) return;
+        ObjectNode options = providerObj.with("options");
+        if (options.has("timeout")) return;
+        options.put("timeout", false);
+        try {
+            Files.writeString(file, JSON.writeValueAsString(root) + "\n");
+        } catch (IOException ignored) {
+            // Best effort; the ask still runs with whatever config is on disk.
+        }
+    }
+
+    /**
      * Writes the provider block, keeping everything else in the file — other providers, and the fields the user put
      * on a model that this dialog does not know about (an output limit, provider options). Each model's
      * {@code limit.context} is written from its own context length when set, or from the provider default otherwise;
@@ -417,7 +457,14 @@ public final class LocalModelConfig {
         ObjectNode root = readTree(file).filter(JsonNode::isObject).map(ObjectNode.class::cast).orElseGet(JSON::createObjectNode);
         if (!root.has("$schema")) root.put("$schema", "https://opencode.ai/config.json");
         ObjectNode provider = root.with("provider").with(spec.provider());
-        provider.with("options").put("baseURL", settings.baseUrl());
+        ObjectNode options = provider.with("options");
+        options.put("baseURL", settings.baseUrl());
+        if (!options.has("includeUsage")) {
+            options.put("includeUsage", true);
+        }
+        if (!options.has("timeout")) {
+            options.put("timeout", false);
+        }
         // Naming the variable makes the key work for a provider the agent's own catalogue does not know.
         if (spec.apiKeyEnv() != null && !spec.apiKeyEnv().isBlank() && !provider.has("env")) {
             provider.putArray("env").add(spec.apiKeyEnv());

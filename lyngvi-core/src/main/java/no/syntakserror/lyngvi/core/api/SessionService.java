@@ -264,10 +264,11 @@ public final class SessionService {
 
     public List<SessionInfo> list() {
         List<Podman.Container> containers = podman.ps(containerPrefix());
+        no.syntakserror.lyngvi.core.config.ModelPricing pricing = no.syntakserror.lyngvi.core.config.ModelPricing.inHome(sandbox.platform().home());
         List<SessionInfo> out = new ArrayList<>();
         for (Conversation c : store.list()) {
             Podman.Container ct = containers.stream().filter(x -> x.name().equals(c.container())).findFirst().orElse(null);
-            out.add(SessionInfo.of(c, containerInfo(c, ct), isBusy(c.id())));
+            out.add(SessionInfo.of(c, containerInfo(c, ct), isBusy(c.id()), pricing));
         }
         return out;
     }
@@ -278,7 +279,8 @@ public final class SessionService {
 
     public SessionInfo status(String id) {
         Conversation c = show(id);
-        return SessionInfo.of(c, containerInfo(c, containers.state(c).orElse(null)), isBusy(c.id()));
+        no.syntakserror.lyngvi.core.config.ModelPricing pricing = no.syntakserror.lyngvi.core.config.ModelPricing.inHome(sandbox.platform().home());
+        return SessionInfo.of(c, containerInfo(c, containers.state(c).orElse(null)), isBusy(c.id()), pricing);
     }
 
     private Path runMarker(String id) {
@@ -463,6 +465,16 @@ public final class SessionService {
         Conversation c = show(id);
         try (Locks.Held ignored = Locks.session(sandbox.paths(), c.id())) {
             containers.stop(c);
+        }
+        return status(c.id());
+    }
+
+    /** Recreates the session's container from the latest image and configuration, keeping {@code /work} intact. */
+    public SessionInfo recreate(String id) {
+        Conversation c = show(id);
+        try (Locks.Held ignored = Locks.session(sandbox.paths(), c.id())) {
+            containers.recreate(c);
+            store.save(c.withLastActiveAt(System.currentTimeMillis()));
         }
         return status(c.id());
     }

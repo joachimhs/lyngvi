@@ -268,6 +268,34 @@ class StreamMappersTest {
     }
 
     @Test
+    void opencodeEmitsUsageEvenWhenLocalModelOmitsTokens() {
+        OpenCodeStreamMapper m = new OpenCodeStreamMapper("opencode");
+        m.map("{\"type\":\"step_start\",\"timestamp\":1000,\"sessionID\":\"s1\",\"part\":{\"sessionID\":\"s1\",\"type\":\"step-start\"}}");
+        m.map("{\"type\":\"text\",\"timestamp\":1500,\"sessionID\":\"s1\",\"part\":{\"sessionID\":\"s1\",\"type\":\"text\",\"text\":\"Hello\"}}");
+        List<AgentEvent> finish = m.map("{\"type\":\"step_finish\",\"timestamp\":2000,\"sessionID\":\"s1\",\"part\":{\"sessionID\":\"s1\",\"type\":\"step-finish\"}}");
+
+        assertThat(finish).hasSize(1);
+        AgentEvent.Usage u = (AgentEvent.Usage) finish.getFirst();
+        assertThat(u.input()).isEqualTo(0);
+        assertThat(u.output()).isEqualTo(0);
+        assertThat(u.durationMs()).isEqualTo(1000L);
+        assertThat(u.costUsd()).isNull();
+    }
+
+    @Test
+    void opencodeReportsTheLocalModelContextWindowOnUsage() {
+        OpenCodeStreamMapper m = new OpenCodeStreamMapper("opencode");
+        m.setContextMax(1_050_000L);
+        m.map("{\"type\":\"step_start\",\"timestamp\":1000,\"sessionID\":\"s1\",\"part\":{\"sessionID\":\"s1\",\"type\":\"step-start\"}}");
+        List<AgentEvent> finish = m.map("{\"type\":\"step_finish\",\"timestamp\":2000,\"sessionID\":\"s1\",\"part\":{\"sessionID\":\"s1\",\"type\":\"step-finish\",\"tokens\":{\"input\":1000,\"output\":200,\"reasoning\":0,\"cache\":{\"read\":100,\"write\":0}}}}");
+
+        assertThat(finish).hasSize(1);
+        AgentEvent.Usage u = (AgentEvent.Usage) finish.getFirst();
+        assertThat(u.contextUsed()).isEqualTo(1300L);
+        assertThat(u.contextMax()).isEqualTo(1_050_000L);
+    }
+
+    @Test
     void emptyThinkingAndTextBlocksProduceNoEvent() {
         ClaudeStreamMapper m = new ClaudeStreamMapper("claude-code");
         List<AgentEvent> events = m.map("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"abc\"},{\"type\":\"text\",\"text\":\"hi\"}]}}");

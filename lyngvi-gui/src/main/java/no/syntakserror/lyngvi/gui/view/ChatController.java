@@ -829,7 +829,7 @@ public final class ChatController {
                 body.getChildren().add(work);
             }
             if (msg.usage() != null) {
-                Label u = new Label(UsageFormatter.summary(msg.usage()));
+                Label u = new Label(UsageFormatter.summary(withManualCost(msg.usage())));
                 u.getStyleClass().add("msg-usage");
                 body.getChildren().add(u);
             }
@@ -980,7 +980,11 @@ public final class ChatController {
                 live.markdown().setManaged(!inline);
             }
             @Override public void onNotice(String level, String text) { live.model().notice(level, text); live.work().setModel(live.model()); }
-            @Override public void onUsage(Conversation.Usage usage) { live.usage().setText(UsageFormatter.summary(usage)); updateUsageLabels(usage); }
+            @Override public void onUsage(Conversation.Usage usage) {
+                Conversation.Usage resolved = withManualCost(usage);
+                live.usage().setText(UsageFormatter.summary(resolved));
+                updateUsageLabels(resolved);
+            }
             @Override public void onDone(AgentRunBinder.Outcome outcome) {
                 if (current != null && current.id().equals(id)) { setRunning(false); open(id); } else s.sessions().refresh();
                 if (outcome.error() != null && !outcome.cancelled()) s.log().warn("agent run failed: " + outcome.error());
@@ -1094,12 +1098,23 @@ public final class ChatController {
     }
 
     private void updateUsageLabels(Conversation.Usage usage) {
-        contextLabel.setText(usage == null ? "" : b.getString("gui.chat.context") + " " + UsageFormatter.context(usage.contextUsed(), usage.contextMax()));
+        Conversation.Usage resolved = withManualCost(usage);
+        contextLabel.setText(resolved == null ? "" : b.getString("gui.chat.context") + " " + UsageFormatter.context(resolved.contextUsed(), resolved.contextMax()));
         contextLabel.getStyleClass().removeAll("context-warn", "context-danger");
-        double ratio = usage == null ? 0 : UsageFormatter.contextRatio(usage.contextUsed(), usage.contextMax());
+        double ratio = resolved == null ? 0 : UsageFormatter.contextRatio(resolved.contextUsed(), resolved.contextMax());
         if (ratio >= 0.9) contextLabel.getStyleClass().add("context-danger");
         else if (ratio >= 0.75) contextLabel.getStyleClass().add("context-warn");
-        costLabel.setText(usage == null || usage.costUsd() == null ? "" : UsageFormatter.cost(usage.costUsd()));
+        costLabel.setText(resolved == null || resolved.costUsd() == null ? "" : UsageFormatter.cost(resolved.costUsd()));
+    }
+
+    private Conversation.Usage withManualCost(Conversation.Usage u) {
+        if (u == null || u.costUsd() != null) return u;
+        String model = current != null && current.model() != null && !current.model().isBlank()
+                ? current.model()
+                : ModelDropdown.selected(modelSelector).orElse(null);
+        Double cost = no.syntakserror.lyngvi.core.config.ModelPricing.inHome(s.ctx().platform().home()).resolveCost(model, u);
+        if (cost == null) return u;
+        return new Conversation.Usage(u.input(), u.output(), u.cacheRead(), u.cacheWrite(), cost, u.contextUsed(), u.contextMax(), u.durationMs());
     }
 
     // ---- diff / deliver ----
@@ -1464,6 +1479,9 @@ public final class ChatController {
             addRepo.setOnAction(e -> onAddRepos(info));
             MenuItem stopContainer = new MenuItem(b.getString("gui.chat.stopcontainer"));
             stopContainer.setOnAction(e -> s.sessions().stopContainer(info.id()));
+            MenuItem recreateContainer = new MenuItem(b.getString("gui.chat.recreatecontainer"));
+            recreateContainer.setDisable(s.sessions().activity().isRunning(info.id()));
+            recreateContainer.setOnAction(e -> s.sessions().recreateContainer(info.id()));
             MenuItem remove = new MenuItem(b.getString("gui.chat.remove"));
             remove.setOnAction(e -> {
                 if (dialogs.confirm(b.getString("gui.chat.remove"), m.get("gui.chat.remove.text", info.title()), b.getString("gui.button.remove"))) {
@@ -1471,7 +1489,7 @@ public final class ChatController {
                     s.sessions().remove(info.id(), false);
                 }
             });
-            menu.getItems().addAll(rename, addRepo, stopContainer, remove);
+            menu.getItems().addAll(rename, addRepo, stopContainer, recreateContainer, remove);
             return menu;
         }
 

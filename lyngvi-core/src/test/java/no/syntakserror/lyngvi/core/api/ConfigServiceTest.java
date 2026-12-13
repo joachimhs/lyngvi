@@ -169,4 +169,73 @@ class ConfigServiceTest {
         assertThat(java.nio.file.Files.readString(sandbox.paths().profileJson())).contains("\"release\"").doesNotContain("\"master\"");
         assertThatThrownBy(() -> config.setProtectedBranches(List.of("bad name"))).isInstanceOf(SandboxException.class);
     }
+
+    @Test
+    void customToolchainsCanBeCreatedEditedRenderedAndDeleted() throws Exception {
+        assertThat(config.isBundledToolchain("node22")).isTrue();
+        assertThat(config.isBundledToolchain("pico-clang")).isFalse();
+
+        var saved = config.saveCustomToolchain(
+                "pico-clang",
+                "Clang and LLD for RP2040/RP2350",
+                "USER root\nRUN apt-get update && apt-get install -y --no-install-recommends clang lld",
+                "## Pico Clang\nUse `clang++` and `ld.lld`.");
+
+        assertThat(saved.bundled()).isFalse();
+        assertThat(config.availableToolchains()).contains("pico-clang");
+        assertThat(config.toolchainDescriptions()).containsEntry("pico-clang", "Clang and LLD for RP2040/RP2350");
+
+        var read = config.readToolchain("pico-clang");
+        assertThat(read.description()).isEqualTo("Clang and LLD for RP2040/RP2350");
+        assertThat(read.content()).startsWith("# --- toolchain: pico-clang (Clang and LLD for RP2040/RP2350) ---\n");
+        assertThat(read.note()).contains("Use `clang++`");
+
+        // Rendering wraps custom fragments with USER agent, emits content hash label, and includes the .md note.
+        config.setToolchains(List.of("node22", "pico-clang"));
+        Sandbox sbForRender = Sandbox.open(tmp.resolve("sb"), SandboxTest.PLATFORM, new FakeRunner()
+                .ok("podman network ls", "[]").ok("openssl req", "").ok("openssl x509", ""));
+        new no.syntakserror.lyngvi.core.render.Renderer(sbForRender).render();
+        String cf = Files.readString(sandbox.paths().containerfile());
+        String expectedHash = no.syntakserror.lyngvi.core.render.ContainerfileRenderer.toolchainsDigest(
+                sandbox.paths(), List.of("node22", "pico-clang"));
+        assertThat(cf)
+                .contains("# --- toolchain: pico-clang (Clang and LLD for RP2040/RP2350) ---")
+                .contains("USER agent\n\nLABEL no.syntakserror.lyngvi.toolchains=\"node22,pico-clang\"")
+                .contains("LABEL no.syntakserror.lyngvi.toolchains.sha256=\"" + expectedHash + "\"");
+        assertThat(Files.readString(sandbox.paths().agentsMd())).contains("## Pico Clang");
+
+        // StackService detects when a custom fragment's content changes after the image was built.
+        Sandbox sbWithImage = Sandbox.open(tmp.resolve("sb"), SandboxTest.PLATFORM, new FakeRunner()
+                .ok("podman image exists", "")
+                .ok("podman image inspect", expectedHash));
+        assertThat(sbWithImage.stackService().customToolchainsChanged(List.of("node22", "pico-clang"))).isFalse();
+
+        // Editing the custom fragment changes the digest and removes the note when blanked.
+        config.saveCustomToolchain("pico-clang", "Updated desc", "USER root\nRUN apt-get update && apt-get install -y clang lld llvm\nUSER agent", "");
+        assertThat(sbWithImage.stackService().customToolchainsChanged(List.of("node22", "pico-clang"))).isTrue();
+        assertThat(Files.exists(sandbox.paths().imageFragmentNote("pico-clang"))).isFalse();
+
+        // Deleting removes both files and unticks it from profile.json.
+        config.deleteCustomToolchain("pico-clang");
+        assertThat(config.availableToolchains()).doesNotContain("pico-clang");
+        assertThat(config.toolchains()).containsExactly("node22");
+    }
+
+    @Test
+    void customToolchainValidationRejectsBundledNamesInvalidNamesAndForbiddenDirectives() {
+        assertThatThrownBy(() -> config.saveCustomToolchain("node22", "hack", "RUN true", ""))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("bundled");
+        assertThatThrownBy(() -> config.deleteCustomToolchain("node22"))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("bundled");
+        assertThatThrownBy(() -> config.saveCustomToolchain("Bad Name!", "x", "RUN true", ""))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("Invalid toolchain name");
+        assertThatThrownBy(() -> config.saveCustomToolchain("my-tool", "x", "   \n# comment only", ""))
+                .isInstanceOf(SandboxException.class);
+        assertThatThrownBy(() -> config.saveCustomToolchain("my-tool", "x", "FROM ubuntu:24.04\nRUN true", ""))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("FROM");
+        assertThatThrownBy(() -> config.saveCustomToolchain("my-tool", "x", "ENTRYPOINT [\"/bin/sh\"]", ""))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("ENTRYPOINT");
+        assertThatThrownBy(() -> config.saveCustomToolchain("my-tool", "x", "CMD [\"bash\"]", ""))
+                .isInstanceOf(SandboxException.class).hasMessageContaining("CMD");
+    }
 }

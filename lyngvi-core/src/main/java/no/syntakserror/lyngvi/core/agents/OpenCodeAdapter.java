@@ -2,6 +2,7 @@ package no.syntakserror.lyngvi.core.agents;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -10,9 +11,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import no.syntakserror.lyngvi.core.api.ErrorCode;
+import no.syntakserror.lyngvi.core.api.SandboxException;
 import no.syntakserror.lyngvi.core.ask.AgentContext;
 import no.syntakserror.lyngvi.core.ask.AgentDescriptor;
 import no.syntakserror.lyngvi.core.ask.AskRequest;
+import no.syntakserror.lyngvi.core.ask.AuthStatus;
 import no.syntakserror.lyngvi.core.ask.Model;
 import no.syntakserror.lyngvi.core.config.DotEnv;
 
@@ -30,19 +34,38 @@ public final class OpenCodeAdapter extends ContainerCliAdapter {
     /** Where opencode reads its own configuration: {@code XDG_CONFIG_HOME} inside the state directory (see {@code agent.json} env). */
     private static final List<String> CONFIG_FILES = List.of("config/opencode/opencode.json", "config/opencode/opencode.jsonc");
 
+    /** Where OpenCode v2 stores provider credentials ({@code credential} table in SQLite). */
+    private static final String CREDENTIAL_DB = "data/opencode/opencode.db";
+
     public OpenCodeAdapter(AgentDescriptor descriptor, AgentContext ctx) {
         super(descriptor, ctx);
     }
 
+    private Long contextMax;
+
     @Override
     protected StreamMapper newMapper() {
-        return new OpenCodeStreamMapper(descriptor.id());
+        OpenCodeStreamMapper mapper = new OpenCodeStreamMapper(descriptor.id());
+        mapper.setContextMax(contextMax);
+        return mapper;
     }
 
     @Override
     public void prepare(AskRequest req) {
         super.prepare(req);
-        new LocalModelConfig(ctx).ensureVisionCapabilities(descriptor);
+        LocalModelConfig localModels = new LocalModelConfig(ctx);
+        localModels.ensureVisionCapabilities(descriptor);
+        localModels.ensureProviderTimeout(descriptor);
+        String model = req.model();
+        if (model != null && !model.isBlank()) {
+            try {
+                Integer len = localModels.read(descriptor).effectiveContextLength(model);
+                contextMax = len != null ? len.longValue() : null;
+            } catch (RuntimeException e) {
+                // No local model server configured (or its file is unreadable): no context window to show.
+                contextMax = null;
+            }
+        }
     }
 
     @Override
@@ -118,6 +141,7 @@ public final class OpenCodeAdapter extends ContainerCliAdapter {
             } catch (Exception ignored) {
             }
         }
+        providers.addAll(OpenCodeCredentialDb.providers(ctx.paths().agentState(descriptor.id()).resolve(CREDENTIAL_DB)));
         Path envFile = ctx.paths().agentState(descriptor.id()).resolve("env");
         if (Files.isRegularFile(envFile)) {
             try {
@@ -130,6 +154,31 @@ public final class OpenCodeAdapter extends ContainerCliAdapter {
             }
         }
         return providers;
+    }
+
+    @Override
+    public AuthStatus authStatus() {
+        AuthStatus fromFiles = super.authStatus();
+        if (fromFiles.loggedIn()) return fromFiles;
+        List<String> providers = OpenCodeCredentialDb.providers(ctx.paths().agentState(descriptor.id()).resolve(CREDENTIAL_DB));
+        if (!providers.isEmpty()) {
+            String mode = descriptor.authModes().isEmpty() ? "subscription" : descriptor.authModes().getFirst();
+            return new AuthStatus(true, mode, providers.getFirst(), null);
+        }
+        return fromFiles;
+    }
+
+    @Override
+    public void logout() {
+        super.logout();
+        Path state = ctx.paths().agentState(descriptor.id());
+        for (String suffix : List.of("", "-wal", "-shm")) {
+            try {
+                Files.deleteIfExists(state.resolve(CREDENTIAL_DB + suffix));
+            } catch (IOException e) {
+                throw new SandboxException(ErrorCode.INTERNAL, "Cannot remove credentials: " + e.getMessage(), e);
+            }
+        }
     }
 
     /** {@code auth.json} → the first configured provider. */

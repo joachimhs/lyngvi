@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import no.syntakserror.lyngvi.core.ask.AgentUsage;
+import no.syntakserror.lyngvi.core.config.ModelPricing;
 import no.syntakserror.lyngvi.core.session.Conversation;
 
 /**
@@ -37,16 +38,31 @@ public record AgentUsageReport(String agentId, String label, AgentUsage account,
 
         /** Everything {@code c} has spent so far: the sum over the messages that carried usage. */
         public static Totals of(Conversation c) {
+            return of(c, ModelPricing.EMPTY);
+        }
+
+        /**
+         * Everything {@code c} has spent so far, filling in costs from {@code pricing} whenever a turn has no
+         * API-reported dollar cost of its own.
+         */
+        public static Totals of(Conversation c, ModelPricing pricing) {
+            ModelPricing rates = pricing == null ? ModelPricing.EMPTY : pricing;
             Totals totals = EMPTY;
             for (Conversation.Message message : c.messages()) {
-                if (message.usage() != null) totals = totals.plus(message.usage());
+                if (message.usage() != null) {
+                    totals = totals.plus(message.usage(), rates.resolveCost(c.model(), message.usage()));
+                }
             }
             return totals;
         }
 
         public Totals plus(Conversation.Usage u) {
+            return plus(u, u.costUsd());
+        }
+
+        public Totals plus(Conversation.Usage u, Double resolvedCost) {
             return new Totals(turns + 1, input + u.input(), output + u.output(), cacheRead + u.cacheRead(), cacheWrite + u.cacheWrite(),
-                    sum(costUsd, u.costUsd()));
+                    sum(costUsd, resolvedCost));
         }
 
         private static Double sum(Double a, Double b) {
@@ -63,21 +79,37 @@ public record AgentUsageReport(String agentId, String label, AgentUsage account,
 
     /** Rolls {@code conversations} up for one agent; conversations of other agents are skipped. */
     public static AgentUsageReport of(String agentId, String label, AgentUsage account, List<Conversation> conversations) {
+        return of(agentId, label, account, conversations, ModelPricing.EMPTY);
+    }
+
+    /**
+     * Rolls {@code conversations} up for one agent, using {@code pricing} to estimate costs for turns whose API
+     * reported none. Conversations with assistant replies but no stored token usage are still included so models
+     * that were used remain visible in the report.
+     */
+    public static AgentUsageReport of(String agentId, String label, AgentUsage account, List<Conversation> conversations,
+                                      ModelPricing pricing) {
+        ModelPricing rates = pricing == null ? ModelPricing.EMPTY : pricing;
         Totals local = Totals.EMPTY;
         Map<String, Totals> models = new LinkedHashMap<>();
         List<Session> sessions = new ArrayList<>();
         for (Conversation c : conversations) {
             if (agentId != null && !agentId.equals(c.agent())) continue;
-            Totals totals = Totals.of(c);
+            Totals totals = Totals.of(c, rates);
             Long contextUsed = null;
             Long contextMax = null;
+            int assistantTurns = 0;
             for (Conversation.Message message : c.messages()) {
+                if ("assistant".equals(message.role())) assistantTurns++;
                 Conversation.Usage u = message.usage();
                 if (u == null) continue;
                 if (u.contextUsed() != null) contextUsed = u.contextUsed();
                 if (u.contextMax() != null) contextMax = u.contextMax();
             }
-            if (totals.turns() == 0) continue;
+            if (totals.turns() == 0) {
+                if (assistantTurns == 0) continue;
+                totals = new Totals(assistantTurns, 0, 0, 0, 0, null);
+            }
             String model = c.model() == null || c.model().isBlank() ? "" : c.model();
             models.merge(model, totals, Totals::plus);
             local = local.plus(totals);
@@ -86,7 +118,8 @@ public record AgentUsageReport(String agentId, String label, AgentUsage account,
         sessions.sort(Comparator.comparingLong(Session::lastActiveAt).reversed());
         List<Group> byModel = models.entrySet().stream()
                 .map(e -> new Group(e.getKey(), e.getValue()))
-                .sorted(Comparator.comparingLong((Group g) -> g.totals().tokens()).reversed())
+                .sorted(Comparator.comparingLong((Group g) -> g.totals().tokens()).reversed()
+                        .thenComparing(Comparator.comparingInt((Group g) -> g.totals().turns()).reversed()))
                 .toList();
         return new AgentUsageReport(agentId, label, account, local, byModel, sessions);
     }

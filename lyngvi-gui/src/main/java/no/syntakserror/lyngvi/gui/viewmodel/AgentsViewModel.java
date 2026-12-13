@@ -92,4 +92,13 @@ public final class AgentsViewModel extends BaseViewModel {
     public void usageReport(String id, Consumer<AgentUsageReport> onReport, Consumer<Throwable> onError) {
         call(() -> sandbox().agentService().usageReport(id), onReport, onError);
     }
+
+    /** Distinct model ids seen in conversations of this sandbox, so the pricing view can offer already-used models. */
+    public void usedModels(Consumer<List<String>> onLoaded) {
+        if (!ctx.isOpen()) {
+            onLoaded.accept(List.of());
+            return;
+        }
+        call(() -> sandbox().agentService().usedModels(), onLoaded);
+    }
 }

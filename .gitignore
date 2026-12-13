@@ -24,6 +24,7 @@ target/
 .idea/
 *.iml
 .vscode/
+.claude/settings.local.json
 
 
 # Test code that is not part of the production build

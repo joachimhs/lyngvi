@@ -168,7 +168,18 @@ public final class AgentService {
         String label = adapter.map(a -> a.descriptor().label())
                 .or(() -> AgentDescriptor.find(sandbox.paths().agents(), id).map(AgentDescriptor::label)).orElse(id);
         AgentUsage account = adapter.map(this::safeUsage).orElseGet(AgentUsage::unsupported);
-        return AgentUsageReport.of(id, label, account, new ConversationStore(sandbox.paths()).list());
+        no.syntakserror.lyngvi.core.config.ModelPricing pricing = no.syntakserror.lyngvi.core.config.ModelPricing.inHome(sandbox.platform().home());
+        return AgentUsageReport.of(id, label, account, new ConversationStore(sandbox.paths()).list(), pricing);
+    }
+
+    /** Distinct model ids seen in conversations of this sandbox, newest-used first. */
+    public List<String> usedModels() {
+        return new ConversationStore(sandbox.paths()).list().stream()
+                .map(no.syntakserror.lyngvi.core.session.Conversation::model)
+                .filter(m -> m != null && !m.isBlank())
+                .map(String::strip)
+                .distinct()
+                .toList();
     }
 
     private AgentUsage safeUsage(AgentAdapter a) {

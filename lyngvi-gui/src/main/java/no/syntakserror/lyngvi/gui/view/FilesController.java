@@ -26,11 +26,11 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
@@ -88,6 +88,8 @@ public final class FilesController {
     private final TextArea editor = new TextArea();
     /** The coloured view of the open file; built once, since it is a list that is refilled per file. */
     private CodeView code;
+    /** The zoomable view for images; built once and reused across image files. */
+    private ImageZoomPane imageViewer;
     /** The language the open file is coloured by, or null when no language claims it. */
     private Syntax language;
     private boolean dirty;
@@ -102,6 +104,11 @@ public final class FilesController {
     @FXML private HBox viewModeBox;
     @FXML private RadioButton rawModeButton;
     @FXML private RadioButton previewModeButton;
+    @FXML private HBox imageZoomBox;
+    @FXML private Button zoomOutButton;
+    @FXML private Button zoomResetButton;
+    @FXML private Button zoomInButton;
+    @FXML private Button zoomFitButton;
     @FXML private Button reloadButton;
     @FXML private Button saveButton;
     @FXML private StackPane editorHolder;
@@ -114,6 +121,9 @@ public final class FilesController {
     @FXML
     private void initialize() {
         code = new CodeView(b);
+        imageViewer = new ImageZoomPane();
+        imageViewer.setOnZoomChanged(this::updateZoomControls);
+        imageViewer.setOnKeyPressed(this::onImageKeyPressed);
         editor.getStyleClass().add("code-editor");
         editor.textProperty().addListener((o, a, v) -> { if (currentFile != null) { dirty = true; fileStatusLabel.setText(b.getString("gui.files.modified")); saveButton.setDisable(false); } });
         editorHolder.getChildren().setAll(editor);
@@ -134,6 +144,7 @@ public final class FilesController {
         previewModeButton.setOnAction(e -> { viewModeChosen = true; render(); });
         KeyCombination save = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
         editor.setOnKeyPressed(e -> { if (save.match(e)) onSave(); });
+        fileTree.addEventHandler(KeyEvent.KEY_PRESSED, this::onImageKeyPressed);
         saveButton.setDisable(true);
         fileNameLabel.setText(b.getString("gui.files.none"));
     }
@@ -157,6 +168,7 @@ public final class FilesController {
         currentFile = null;
         editor.clear();
         showViewModes(false);
+        showImageZoom(false);
         editorHolder.getChildren().setAll(editor);
         fileNameLabel.setText(b.getString("gui.files.none"));
         fileTree.setRoot(new TreeItem<>());
@@ -173,6 +185,7 @@ public final class FilesController {
         dirty = false;
         editor.clear();
         showViewModes(false);
+        showImageZoom(false);
         editorHolder.getChildren().setAll(editor);
         fileNameLabel.setText(b.getString("gui.files.none"));
         fileStatusLabel.setText("");
@@ -296,6 +309,7 @@ public final class FilesController {
         saveButton.setDisable(true);
         // hidden until the file turns out to be markdown, so an image or a binary does not keep the last file's toggle
         showViewModes(false);
+        showImageZoom(false);
         s.sessions().readFile(session, path, MAX_BYTES, bytes -> show(path, bytes), t -> {
             boolean tooLarge = t instanceof SandboxException e && "FILE_TOO_LARGE".equals(e.data().get("code"));
             fileStatusLabel.setText(tooLarge ? b.getString("gui.files.toolarge") : String.valueOf(t.getMessage()));
@@ -306,11 +320,14 @@ public final class FilesController {
     private void show(String path, byte[] bytes) {
         if (!path.equals(currentFile)) return;  // another file was opened while this one was read
         if (isImage(path)) {
-            ImageView iv = new ImageView(new Image(new ByteArrayInputStream(bytes)));
-            iv.setPreserveRatio(true);
-            iv.setFitWidth(600);
-            editorHolder.getChildren().setAll(new ScrollPane(iv));
-            fileStatusLabel.setText(bytes.length + " B");
+            Image img = new Image(new ByteArrayInputStream(bytes));
+            imageViewer.setImage(img);
+            editorHolder.getChildren().setAll(imageViewer);
+            boolean ok = !img.isError() && img.getWidth() > 0 && img.getHeight() > 0;
+            showImageZoom(ok);
+            fileStatusLabel.setText(ok
+                    ? Math.round(img.getWidth()) + " × " + Math.round(img.getHeight()) + " · " + bytes.length + " B"
+                    : bytes.length + " B");
             return;
         }
         for (int i = 0; i < Math.min(bytes.length, 8000); i++) {
@@ -339,6 +356,38 @@ public final class FilesController {
         viewModeBox.setVisible(show);
         viewModeBox.setManaged(show);
     }
+
+    private void showImageZoom(boolean show) {
+        imageZoomBox.setVisible(show);
+        imageZoomBox.setManaged(show);
+    }
+
+    private void updateZoomControls(double scale) {
+        zoomResetButton.setText(ImageZoom.formatPercent(scale));
+        zoomInButton.setDisable(!imageViewer.canZoomIn());
+        zoomOutButton.setDisable(!imageViewer.canZoomOut());
+    }
+
+    private void onImageKeyPressed(KeyEvent e) {
+        if (!imageZoomBox.isVisible() || !e.isShortcutDown()) return;
+        KeyCode c = e.getCode();
+        String text = e.getText();
+        if (c == KeyCode.PLUS || c == KeyCode.EQUALS || c == KeyCode.ADD || "+".equals(text)) {
+            onZoomIn();
+            e.consume();
+        } else if (c == KeyCode.MINUS || c == KeyCode.SUBTRACT || "-".equals(text)) {
+            onZoomOut();
+            e.consume();
+        } else if (c == KeyCode.DIGIT0 || c == KeyCode.NUMPAD0) {
+            onZoomReset();
+            e.consume();
+        }
+    }
+
+    @FXML private void onZoomIn() { imageViewer.zoomIn(); }
+    @FXML private void onZoomOut() { imageViewer.zoomOut(); }
+    @FXML private void onZoomReset() { imageViewer.zoomActual(); }
+    @FXML private void onZoomFit() { imageViewer.zoomFit(); }
 
     /**
      * Puts the view the mode asks for in the pane. The text comes from the editor rather than from the file, so

@@ -282,6 +282,9 @@
                   <Label text="%gui.toolchain.help" wrapText="true" styleClass="section-help"/>
                   <VBox fx:id="toolchainBox" spacing="6"/>
                   <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                    <Button text="%gui.toolchain.custom.add" onAction="#onAddCustomToolchain">
+                      <graphic><Icon fx:value="plus"/></graphic>
+                    </Button>
                     <Button fx:id="rebuildImageButton" text="%gui.toolchain.rebuild" onAction="#onSaveAndRebuild" styleClass="primary">
                       <graphic><Icon fx:value="hammer"/></graphic>
                     </Button>
@@ -542,6 +545,9 @@
                   <Button text="%gui.button.refresh" onAction="#onRefreshUsage">
                     <graphic><Icon fx:value="refresh"/></graphic>
                   </Button>
+                  <Button text="%gui.usage.pricing" onAction="#onOpenModelPricing">
+                    <graphic><Icon fx:value="sliders"/></graphic>
+                  </Button>
                   <Label fx:id="usageStatusLabel" text="" styleClass="section-help"/>
                 </HBox>
                 <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" styleClass="usage-scroll">
@@ -565,6 +571,43 @@
                 <HBox spacing="14" alignment="CENTER_LEFT">
                   <RadioButton fx:id="themeLightRadio" text="%gui.settings.theme.light" onAction="#onChooseLightTheme"/>
                   <RadioButton fx:id="themeDarkRadio" text="%gui.settings.theme.dark" onAction="#onChooseDarkTheme"/>
+                </HBox>
+              </VBox>
+            </Tab>
+            <Tab fx:id="pricingTab" text="%gui.settings.pricing">
+              <VBox spacing="10" styleClass="page">
+                <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+                <Label text="%gui.pricing.help" wrapText="true" styleClass="section-help"/>
+                <Label fx:id="pricingFileLabel" text="" wrapText="true" styleClass="mono,section-help"/>
+                <TableView fx:id="pricingTable" VBox.vgrow="ALWAYS">
+                  <columns>
+                    <TableColumn fx:id="pricingModelColumn" text="%gui.pricing.col.model" prefWidth="280"/>
+                    <TableColumn fx:id="pricingInputColumn" text="%gui.pricing.col.input" prefWidth="120"/>
+                    <TableColumn fx:id="pricingOutputColumn" text="%gui.pricing.col.output" prefWidth="120"/>
+                    <TableColumn fx:id="pricingCacheReadColumn" text="%gui.pricing.col.cacheread" prefWidth="160"/>
+                    <TableColumn fx:id="pricingCacheWriteColumn" text="%gui.pricing.col.cachewrite" prefWidth="160"/>
+                  </columns>
+                </TableView>
+                <GridPane hgap="10" vgap="8">
+                  <Label text="%gui.pricing.col.model" styleClass="field-label" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                  <TextField fx:id="pricingModelField" promptText="%gui.pricing.model.prompt" prefWidth="320" GridPane.rowIndex="0" GridPane.columnIndex="1" GridPane.columnSpan="3"/>
+                  <Label text="%gui.pricing.col.input" styleClass="field-label" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                  <TextField fx:id="pricingInputField" promptText="0.00" prefWidth="120" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                  <Label text="%gui.pricing.col.output" styleClass="field-label" GridPane.rowIndex="1" GridPane.columnIndex="2"/>
+                  <TextField fx:id="pricingOutputField" promptText="0.00" prefWidth="120" GridPane.rowIndex="1" GridPane.columnIndex="3"/>
+                  <Label text="%gui.pricing.col.cacheread" styleClass="field-label" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                  <TextField fx:id="pricingCacheReadField" promptText="0.00" prefWidth="120" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                  <Label text="%gui.pricing.col.cachewrite" styleClass="field-label" GridPane.rowIndex="2" GridPane.columnIndex="2"/>
+                  <TextField fx:id="pricingCacheWriteField" promptText="0.00" prefWidth="120" GridPane.rowIndex="2" GridPane.columnIndex="3"/>
+                </GridPane>
+                <HBox spacing="8" alignment="CENTER_LEFT" styleClass="action-bar">
+                  <Button text="%gui.button.save" onAction="#onSavePricing" styleClass="primary">
+                    <graphic><Icon fx:value="save"/></graphic>
+                  </Button>
+                  <Button fx:id="removePricingButton" text="%gui.button.remove.selected" onAction="#onRemovePricing">
+                    <graphic><Icon fx:value="trash"/></graphic>
+                  </Button>
+                  <Label fx:id="pricingStatusLabel" text="" styleClass="section-help"/>
                 </HBox>
               </VBox>
             </Tab>

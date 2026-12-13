@@ -151,13 +151,70 @@ public final class ConfigViewModel extends BaseViewModel {
         call(() -> sandbox().configService().setResources(partial), r -> { log.info("resource limits saved"); resources.set(r); });
     }
 
+    /** Built base image toolchain snapshot: the baked-in list (empty if not built) and whether any custom fragment changed since. */
+    public record ImageToolchainState(Optional<List<String>> toolchains, boolean customModified) {}
+
     /** The toolchains baked into the built base image, or empty when it is not built. */
     public void imageToolchains(Consumer<Optional<List<String>>> onResult) {
         call(() -> sandbox().stackService().imageToolchains(), onResult, t -> onResult.accept(Optional.empty()));
     }
 
+    /** The toolchains baked into the built base image plus whether any checked custom fragment changed on disk. */
+    public void imageToolchainState(List<String> checked, Consumer<ImageToolchainState> onResult) {
+        call(() -> {
+            Optional<List<String>> built = sandbox().stackService().imageToolchains();
+            boolean modified = built.isPresent() && sandbox().stackService().customToolchainsChanged(checked);
+            return new ImageToolchainState(built, modified);
+        }, onResult, t -> onResult.accept(new ImageToolchainState(Optional.empty(), false)));
+    }
+
     public List<String> availableToolchains() {
         return sandbox().configService().availableToolchains();
+    }
+
+    /** True when the toolchain ships in the Lyngvi bundle (read-only). */
+    public boolean isBundledToolchain(String name) {
+        return sandbox().configService().isBundledToolchain(name);
+    }
+
+    /** Reads a bundled or custom toolchain fragment and its optional {@code .md} agent note. */
+    public no.syntakserror.lyngvi.core.api.ConfigService.ToolchainFragment readToolchain(String name) {
+        return sandbox().configService().readToolchain(name);
+    }
+
+    /**
+     * Saves a user-defined toolchain fragment under {@code image/fragments/}; when {@code selectInProfile} is true,
+     * also ticks it in {@code profile.json}.
+     */
+    public void saveCustomToolchain(String name, String description, String content, String note,
+            boolean selectInProfile, Runnable onDone) {
+        call(() -> {
+            sandbox().configService().saveCustomToolchain(name, description, content, note);
+            if (selectInProfile) {
+                List<String> current = new java.util.ArrayList<>(sandbox().configService().toolchains());
+                if (!current.contains(name)) {
+                    current.add(name);
+                    sandbox().configService().setToolchains(current);
+                }
+            }
+            return sandbox().configService().toolchains();
+        }, t -> {
+            log.info("saved custom toolchain " + name);
+            toolchains.setAll(t);
+            onDone.run();
+        });
+    }
+
+    /** Deletes a user-defined toolchain fragment and removes it from {@code profile.json} if ticked. */
+    public void deleteCustomToolchain(String name, Runnable onDone) {
+        call(() -> {
+            sandbox().configService().deleteCustomToolchain(name);
+            return sandbox().configService().toolchains();
+        }, t -> {
+            log.info("deleted custom toolchain " + name);
+            toolchains.setAll(t);
+            onDone.run();
+        });
     }
 
     /** Tooltip text per toolchain, from the fragments' header lines; toolchains without one are absent. */

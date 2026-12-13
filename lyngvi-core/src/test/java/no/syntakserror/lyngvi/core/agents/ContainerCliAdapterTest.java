@@ -130,7 +130,7 @@ class ContainerCliAdapterTest {
         adapter.ask(request(tmp, "go", null), e -> {}).waitFor();
         adapter.ask(request(tmp, "go", "ses_01"), e -> {}).waitFor();
 
-        assertThat(runner.calls().get(0)).containsSequence("opencode", "run", "--format", "json", "--auto", "--model", "sonnet").doesNotContain("--session");
+        assertThat(runner.calls().get(0)).containsSequence("opencode", "run", "--standalone", "--format", "json", "--auto", "--model", "sonnet").doesNotContain("--session");
         assertThat(runner.calls().get(1)).containsSequence("--session", "ses_01");
     }
 
@@ -257,7 +257,7 @@ class ContainerCliAdapterTest {
         assertThat(models.get(2).label()).isEqualTo("gpt-5 (openai)");
         assertThat(models.getLast().label()).isEqualTo("anthropic/claude-sonnet-4-5 (openrouter)");
         assertThat(runner.calls()).hasSize(1);
-        assertThat(runner.calls().getFirst()).endsWith("opencode", "models");
+        assertThat(runner.calls().getFirst()).endsWith("opencode", "models", "--standalone");
 
         // cached: the second call does not run the CLI again, the third does because it asks for a refresh
         assertThat(ctx.paths().agentState("opencode").resolve("models.json")).isRegularFile();

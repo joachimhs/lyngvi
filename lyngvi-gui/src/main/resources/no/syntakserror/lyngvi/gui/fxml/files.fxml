@@ -44,6 +44,22 @@
           <RadioButton fx:id="rawModeButton" text="%gui.files.raw" toggleGroup="$viewMode"/>
           <RadioButton fx:id="previewModeButton" text="%gui.files.preview" toggleGroup="$viewMode"/>
         </HBox>
+        <HBox fx:id="imageZoomBox" spacing="4" alignment="CENTER_LEFT" visible="false" managed="false">
+          <Button fx:id="zoomOutButton" onAction="#onZoomOut" styleClass="icon-button, ghost">
+            <graphic><Icon fx:value="zoom-out"/></graphic>
+            <tooltip><Tooltip text="%gui.files.zoom.out"/></tooltip>
+          </Button>
+          <Button fx:id="zoomResetButton" text="100%" onAction="#onZoomReset" styleClass="ghost, zoom-percent">
+            <tooltip><Tooltip text="%gui.files.zoom.actual"/></tooltip>
+          </Button>
+          <Button fx:id="zoomInButton" onAction="#onZoomIn" styleClass="icon-button, ghost">
+            <graphic><Icon fx:value="zoom-in"/></graphic>
+            <tooltip><Tooltip text="%gui.files.zoom.in"/></tooltip>
+          </Button>
+          <Button fx:id="zoomFitButton" text="%gui.files.zoom.fit" onAction="#onZoomFit" styleClass="ghost">
+            <tooltip><Tooltip text="%gui.files.zoom.fit.tooltip"/></tooltip>
+          </Button>
+        </HBox>
         <Button fx:id="reloadButton" text="%gui.files.discard" onAction="#onReload">
           <graphic><Icon fx:value="undo"/></graphic>
         </Button>

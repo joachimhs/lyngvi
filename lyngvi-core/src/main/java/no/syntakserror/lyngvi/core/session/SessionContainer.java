@@ -83,6 +83,13 @@ public final class SessionContainer {
         return !mounts.isEmpty() && !mounts.contains(SessionVolume.nameFor(c.container()));
     }
 
+    /** True when the image tag this session targets has been rebuilt since the container was created. */
+    private boolean builtFromAnOldImage(Conversation c) {
+        Optional<String> containerImg = podman.containerImageId(c.container());
+        Optional<String> currentImg = podman.imageId(image(c));
+        return containerImg.isPresent() && currentImg.isPresent() && !containerImg.get().equals(currentImg.get());
+    }
+
     /** The profile as this session sees it: its own cache mode wins over the sandbox's. */
     private Profile cacheProfile(Conversation c) {
         Profile profile = sandbox.profile();
@@ -228,13 +235,34 @@ public final class SessionContainer {
         } catch (IOException e) {
             throw new SandboxException(ErrorCode.INTERNAL, "Cannot prepare session directory " + session + ": " + e.getMessage(), e);
         }
-        if (existing.isPresent() && !addressedToAnOldSubnet(c) && !builtWithOtherCaches(c) && !builtBeforeTheVolume(c)) {
+        if (existing.isPresent() && !addressedToAnOldSubnet(c) && !builtWithOtherCaches(c)
+                && !builtBeforeTheVolume(c) && !builtFromAnOldImage(c)) {
             podman.start(c.container());
         } else {
             if (existing.isPresent()) podman.removeForce(c.container());
             ensureCacheVolumes(c);
             podman.run(runArgs(c));
         }
+        return "running";
+    }
+
+    /**
+     * Replaces the container with a fresh one built from the current image, environment, resource limits and cache
+     * configuration. The session's {@code /work} volume and conversation history are untouched.
+     */
+    public String recreate(Conversation c) {
+        Path session = sandbox.paths().sessionMeta(c.id());
+        sandbox.sessionService().volume(c);
+        try {
+            Files.createDirectories(sandbox.paths().sessionAttachments(c.id()));
+            Files.createDirectories(sandbox.paths().agentState(c.agent()));
+            Files.writeString(sandbox.paths().sessionEnvFile(c.id()), envFile(c));
+        } catch (IOException e) {
+            throw new SandboxException(ErrorCode.INTERNAL, "Cannot prepare session directory " + session + ": " + e.getMessage(), e);
+        }
+        podman.removeForce(c.container());
+        ensureCacheVolumes(c);
+        podman.run(runArgs(c));
         return "running";
     }
 

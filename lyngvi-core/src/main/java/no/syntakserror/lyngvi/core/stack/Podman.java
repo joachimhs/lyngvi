@@ -77,6 +77,30 @@ public final class Podman {
         }
     }
 
+    /** The local image's content ID, or empty when the image is absent or cannot be inspected. */
+    public java.util.Optional<String> imageId(String ref) {
+        try {
+            Runner.Result r = runner.run(List.of("podman", "image", "inspect", "--format", "{{.Id}}", ref), cwd, SHORT);
+            if (!r.success()) return java.util.Optional.empty();
+            String v = r.stdout().strip();
+            return v.isEmpty() || v.equals("<no value>") ? java.util.Optional.empty() : java.util.Optional.of(v);
+        } catch (SandboxException e) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** The image ID a container was created from, or empty when the container cannot be inspected. */
+    public java.util.Optional<String> containerImageId(String container) {
+        try {
+            Runner.Result r = runner.run(List.of("podman", "inspect", "--format", "{{.Image}}", container), cwd, SHORT);
+            if (!r.success()) return java.util.Optional.empty();
+            String v = r.stdout().strip();
+            return v.isEmpty() || v.equals("<no value>") ? java.util.Optional.empty() : java.util.Optional.of(v);
+        } catch (SandboxException e) {
+            return java.util.Optional.empty();
+        }
+    }
+
     public Runner.Result exec(String container, List<String> command) {
         List<String> cmd = new ArrayList<>(List.of("podman", "exec", container));
         cmd.addAll(command);
