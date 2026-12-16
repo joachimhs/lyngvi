@@ -17,7 +17,8 @@ for j in "$root/lyngvi-core/target/lyngvi-core-$version.jar" "$root/lyngvi-gatew
          "$m2/com/fasterxml/jackson/core/jackson-databind/2.19.2/jackson-databind-2.19.2.jar" \
          "$m2/com/fasterxml/jackson/core/jackson-core/2.19.2/jackson-core-2.19.2.jar" \
          "$m2/com/fasterxml/jackson/core/jackson-annotations/2.19.2/jackson-annotations-2.19.2.jar" \
-         "$m2/info/picocli/picocli/4.7.7/picocli-4.7.7.jar"; do
+         "$m2/info/picocli/picocli/4.7.7/picocli-4.7.7.jar" \
+         "$m2/com/github/weisj/jsvg/2.2.0/jsvg-2.2.0.jar"; do
   [ -f "$j" ] || { echo "missing $j (run mvn -q package first)" >&2; exit 1; }
   mods="$mods:$j"
 done

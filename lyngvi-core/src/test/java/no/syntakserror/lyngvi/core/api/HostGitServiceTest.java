@@ -98,6 +98,7 @@ class HostGitServiceTest {
         assertThat(s.commits()).hasSize(1);
         assertThat(s.commits().getFirst().pushed()).isTrue();
         assertThat(s.commits().getFirst().fromDelivery()).isFalse();
+        assertThat(hostGit.commitCounts()).containsEntry("api", 1);
     }
 
     @Test

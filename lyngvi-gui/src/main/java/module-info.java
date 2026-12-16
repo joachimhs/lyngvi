@@ -5,6 +5,7 @@ module no.syntakserror.lyngvi.gui {
     requires javafx.controls;
     requires javafx.fxml;
     requires java.desktop;
+    requires com.github.weisj.jsvg;
 
     exports no.syntakserror.lyngvi.gui;
     exports no.syntakserror.lyngvi.gui.viewmodel;

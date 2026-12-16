@@ -158,7 +158,20 @@ class HostGitReadModelTest {
         assertThat(unborn.isGitRepo()).isTrue();
         assertThat(unborn.currentBranch()).isEqualTo("main");
         assertThat(unborn.log("main", 10)).isEmpty();
+        assertThat(unborn.commitCount()).isZero();
         assertThat(unborn.remoteName()).isNull();
         assertThat(unborn.fetchedAt()).isNull();
+    }
+
+    @Test
+    void commitCountMatchesCommitsReachableFromHead() throws Exception {
+        assertThat(git.commitCount()).isEqualTo(1);
+        Files.writeString(repo.resolve("second.txt"), "two\n");
+        cli(repo, "add", "-A");
+        cli(repo, "commit", "-q", "-m", "second");
+        assertThat(git.commitCount()).isEqualTo(2);
+
+        Path plain = Files.createDirectories(tmp.resolve("not-a-repo"));
+        assertThat(new HostGit(runner, plain).commitCount()).isZero();
     }
 }

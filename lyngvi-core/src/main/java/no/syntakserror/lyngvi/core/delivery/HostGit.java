@@ -137,6 +137,17 @@ public final class HostGit {
         }
     }
 
+    /** How many commits are reachable from {@code HEAD}; {@code 0} before the first commit or outside a git repo. */
+    public int commitCount() {
+        Runner.Result r = run("rev-list", "--count", "HEAD");
+        if (!r.success()) return 0;
+        try {
+            return Math.max(0, Integer.parseInt(r.stdout().strip()));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     /** One commit, newest first, from {@link #log}. {@code at} is milliseconds since the epoch. */
     public record LogEntry(String sha, String author, long at, String subject) {}
 

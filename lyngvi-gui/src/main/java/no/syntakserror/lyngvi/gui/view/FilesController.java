@@ -1,6 +1,7 @@
 package no.syntakserror.lyngvi.gui.view;
 
 import java.io.ByteArrayInputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
@@ -277,14 +279,71 @@ public final class FilesController {
     }
 
     static boolean isImage(String path) {
-        String n = path.toLowerCase(Locale.ROOT);
+        String n = SvgRenderer.stripQueryAndFragment(path).toLowerCase(Locale.ROOT);
         return IMAGES.stream().anyMatch(n::endsWith);
+    }
+
+    static boolean isSvg(String path) {
+        return SvgRenderer.isSvg(path);
     }
 
     /** A file the pane can render instead of showing as source. */
     static boolean isMarkdown(String path) {
         String n = path.toLowerCase(Locale.ROOT);
         return MARKDOWN.stream().anyMatch(n::endsWith);
+    }
+
+    /**
+     * Resolves an image reference from a markdown file to a normalized path inside one of the session's roots,
+     * or {@code null} when it is external, malformed, or climbs outside the roots.
+     */
+    static String resolveImagePath(String markdownPath, String target, List<String> roots) {
+        if (markdownPath == null || target == null || target.isBlank()) return null;
+        String clean = SvgRenderer.stripQueryAndFragment(target.strip());
+        if (clean.isEmpty()) return null;
+        String lower = clean.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:")
+                || lower.startsWith("mailto:") || lower.startsWith("file:")) {
+            return null;
+        }
+        clean = decodePath(clean).replace('\\', '/');
+        String combined;
+        if (clean.startsWith("/work/")) {
+            combined = clean.substring("/work/".length());
+        } else if (clean.startsWith("/")) {
+            int rootSlash = markdownPath.indexOf('/');
+            if (rootSlash <= 0) return null;
+            combined = markdownPath.substring(0, rootSlash) + clean;
+        } else {
+            int dirSlash = markdownPath.lastIndexOf('/');
+            String base = dirSlash < 0 ? "" : markdownPath.substring(0, dirSlash + 1);
+            combined = base + clean;
+        }
+        String normalized = normalizeRelative(combined);
+        return normalized != null && insideRoots(normalized, roots) ? normalized : null;
+    }
+
+    private static String decodePath(String path) {
+        if (!path.contains("%")) return path;
+        try {
+            return URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return path;
+        }
+    }
+
+    private static String normalizeRelative(String path) {
+        List<String> parts = new ArrayList<>();
+        for (String seg : path.split("/")) {
+            if (seg.isEmpty() || seg.equals(".")) continue;
+            if (seg.equals("..")) {
+                if (parts.isEmpty()) return null;
+                parts.removeLast();
+            } else {
+                parts.add(seg);
+            }
+        }
+        return parts.isEmpty() ? null : String.join("/", parts);
     }
 
     /** A path the pane may touch: inside one of the roots shown, and with nothing that climbs out of it. */
@@ -342,10 +401,11 @@ public final class FilesController {
         saveButton.setDisable(true);
         fileStatusLabel.setText(bytes.length + " B");
         boolean md = isMarkdown(path);
-        language = md ? null : s.languages().forPath(path).orElse(null);
-        boolean rendered = md || language != null;
+        boolean svg = isSvg(path);
+        language = (md || svg) ? null : s.languages().forPath(path).orElse(null);
+        boolean rendered = md || svg || language != null;
         // the same two buttons for both: what the right-hand one shows is what this file has to offer
-        previewModeButton.setText(b.getString(md ? "gui.files.preview" : "gui.files.highlight"));
+        previewModeButton.setText(b.getString((md || svg) ? "gui.files.preview" : "gui.files.highlight"));
         showViewModes(rendered);
         // a document is opened to be read: rendered first, unless the user has said which view they want
         if (rendered && !viewModeChosen) previewModeButton.setSelected(true);
@@ -395,8 +455,28 @@ public final class FilesController {
      */
     private void render() {
         if (currentFile == null) return;
+        if (previewModeButton.isSelected() && isSvg(currentFile)) {
+            byte[] bytes = editor.getText().getBytes(StandardCharsets.UTF_8);
+            Image img = SvgRenderer.render(bytes);
+            boolean ok = img != null && !img.isError() && img.getWidth() > 0 && img.getHeight() > 0;
+            if (ok) {
+                imageViewer.setImage(img);
+                editorHolder.getChildren().setAll(imageViewer);
+                showImageZoom(true);
+                if (!dirty) {
+                    fileStatusLabel.setText(Math.round(img.getWidth()) + " × " + Math.round(img.getHeight()) + " · " + bytes.length + " B");
+                }
+            } else {
+                showImageZoom(false);
+                Label err = new Label(b.getString("gui.files.svg.invalid"));
+                err.getStyleClass().add("section-help");
+                editorHolder.getChildren().setAll(err);
+            }
+            return;
+        }
+        showImageZoom(false);
         if (previewModeButton.isSelected() && isMarkdown(currentFile)) {
-            editorHolder.getChildren().setAll(preview(editor.getText()));
+            editorHolder.getChildren().setAll(preview(editor.getText(), currentFile));
         } else if (previewModeButton.isSelected() && language != null) {
             code.show(editor.getText(), language);
             editorHolder.getChildren().setAll(code);
@@ -411,9 +491,10 @@ public final class FilesController {
      * hit-tests and scrolls against. ⌘/Ctrl+C or the context menu copies what is marked; {@link MarkdownArea}'s own
      * «Copy» (no selection) copies the markdown as written.
      */
-    private Node preview(String text) {
+    private Node preview(String text, String markdownPath) {
         Preview cut = previewOf(text);
         MarkdownArea md = new MarkdownArea();
+        md.setImageLoader((target, onLoaded) -> loadMarkdownImage(markdownPath, target, onLoaded));
         md.setMarkdown(cut.markdown());
         VBox box = new VBox(md);
         box.getStyleClass().add("md-preview");
@@ -443,6 +524,26 @@ public final class FilesController {
             e.consume();
         });
         return sp;
+    }
+
+    private void loadMarkdownImage(String markdownPath, String target, Consumer<Image> onLoaded) {
+        if (session == null) { onLoaded.accept(null); return; }
+        String resolved = resolveImagePath(markdownPath, target, roots);
+        if (resolved == null || (!isImage(resolved) && !isSvg(resolved))) {
+            onLoaded.accept(null);
+            return;
+        }
+        Conversation active = session;
+        s.sessions().readFile(active, resolved, MAX_BYTES, bytes -> {
+            if (session != active || !markdownPath.equals(currentFile)) return;
+            onLoaded.accept(decodeImage(resolved, bytes));
+        }, err -> onLoaded.accept(null));
+    }
+
+    private static Image decodeImage(String path, byte[] bytes) {
+        if (isSvg(path)) return SvgRenderer.render(bytes);
+        if (isImage(path)) return new Image(new ByteArrayInputStream(bytes));
+        return null;
     }
 
     /** What the preview shows of a file, and whether that is all of it. */

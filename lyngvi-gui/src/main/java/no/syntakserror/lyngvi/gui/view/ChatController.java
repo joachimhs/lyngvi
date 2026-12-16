@@ -482,7 +482,8 @@ public final class ChatController {
             return;
         }
         s.sessions().agents(agents -> {
-            NewSessionDialog d = new NewSessionDialog(stage, b, m, s.sessions(), s.settings(), s.ctx().sandbox().paths().root(), s.config().repos(), agents,
+            NewSessionDialog d = new NewSessionDialog(stage, b, m, s.sessions(), s.hostGit(), s.settings(),
+                    s.ctx().sandbox().paths().root(), s.config().repos(), agents,
                     s.ctx().sandbox().config().defaultAgent(), List.copyOf(s.config().resourcePresets()));
             d.showAndWait().ifPresent(options -> {
                 beginCreating(chosenRepos(options));

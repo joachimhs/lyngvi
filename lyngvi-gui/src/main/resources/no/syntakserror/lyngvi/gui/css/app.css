@@ -524,6 +524,11 @@
 .dialog-pane > .button-bar > .container > .details-button { -fx-padding: 0 12 0 12; }
 .dialog-warning { -fx-text-fill: #9a6700; }
 .repo-path { -fx-text-fill: -app-muted; -fx-font-size: 12px; -fx-font-family: monospace; -fx-cursor: hand; }
+.slider .track { -fx-background-color: -app-border-strong; -fx-background-radius: 3; -fx-pref-height: 5; }
+.slider .thumb { -fx-background-color: -app-accent; -fx-background-radius: 8; -fx-pref-width: 14; -fx-pref-height: 14; }
+.slider .thumb:hover { -fx-background-color: -app-accent-hover; }
+.slider:focused .thumb { -fx-effect: dropshadow(gaussian, -app-accent-soft, 6, 0.6, 0, 0); }
+.history-value { -fx-text-fill: -app-muted; -fx-min-width: 96; -fx-alignment: center-right; }
 
 /* =====================================================================
  * Main window chrome
@@ -842,6 +847,9 @@
 /* a rendered .md file in the files pane: a page, with a line length that can be read across a wide window */
 .md-preview { -fx-padding: 16 20 24 20; -fx-background-color: -app-bg; -fx-spacing: 10; }
 .md-preview > .markdown { -fx-max-width: 860; }
+.md-image { -fx-padding: 4 0 4 0; }
+.md-inline-image { -fx-padding: 0 2 0 2; }
+.md-image-fallback { -fx-text-fill: -app-muted; -fx-font-style: italic; -fx-font-size: 13px; }
 
 /* ---- work log under a bubble ---- */
 .work-log { -fx-padding: 4 0 0 0; }
@@ -967,6 +975,18 @@
 }
 .deliver-warning-title { -fx-font-weight: bold; -fx-text-fill: #6b4700; }
 .deliver-warning-line { -fx-font-size: 12px; -fx-text-fill: #6b4700; }
+
+/* «Deliver changes»: vertical split between the non-empty bucket sections on the left */
+.deliver-buckets { -fx-background-color: transparent; -fx-padding: 0; }
+.deliver-buckets > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 3 0 3 0;
+}
+.deliver-buckets > .split-pane-divider:hover {
+    -fx-background-color: -app-border-strong;
+    -fx-background-insets: 2 16 2 16;
+    -fx-background-radius: 2;
+}
 
 /* the file list to the left of the Git Diff window */
 .diff-file-list { -fx-background-color: -app-canvas; -fx-background-insets: 0; -fx-background-radius: 0; -fx-padding: 6; }

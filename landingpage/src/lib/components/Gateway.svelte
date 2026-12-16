@@ -61,6 +61,7 @@ printf '%s\n' "$TOKEN" | ./setup.sh gateway secret set wiki \
 							<p>{i18n.t.gateway.pluginsBody}</p>
 							<div class="tags">
 								<span class="chip">http · built in</span>
+								<span class="chip">mysql · built in</span>
 								<span class="chip">confluence.jar</span>
 								<span class="chip">jira.jar</span>
 								<span class="chip">GatewayPlugin · your own</span>

@@ -138,4 +138,26 @@ final class DeliverFiles {
         String why = reasonText.apply(e.file().reason());
         return why == null || why.isBlank() ? e.key() : e.key() + " — " + why;
     }
+
+    /**
+     * Initial divider positions for the vertical split pane holding the non-empty buckets. Each bucket gets a
+     * minimum share so a short held or rejected list stays readable beside a long apply list, and the rest is
+     * split in proportion to file count. Empty when fewer than two buckets are shown.
+     */
+    static double[] dividerPositions(List<Integer> counts) {
+        int n = counts.size();
+        if (n < 2) return new double[0];
+        double floor = Math.min(0.20, 1.0 / n);
+        double extra = 1.0 - n * floor;
+        int total = 0;
+        for (int c : counts) total += Math.max(0, c);
+        double[] positions = new double[n - 1];
+        double sum = 0;
+        for (int i = 0; i < n - 1; i++) {
+            double share = total > 0 ? floor + extra * (Math.max(0, counts.get(i)) / (double) total) : 1.0 / n;
+            sum += share;
+            positions[i] = sum;
+        }
+        return positions;
+    }
 }

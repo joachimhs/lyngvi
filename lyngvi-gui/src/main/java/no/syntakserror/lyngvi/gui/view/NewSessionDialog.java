@@ -5,9 +5,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javafx.collections.FXCollections;
@@ -21,6 +24,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
@@ -39,13 +43,14 @@ import no.syntakserror.lyngvi.core.config.ResourceLimits;
 import no.syntakserror.lyngvi.core.config.ResourcePreset;
 import no.syntakserror.lyngvi.core.contract.AgentInfo;
 import no.syntakserror.lyngvi.core.i18n.Messages;
+import no.syntakserror.lyngvi.gui.viewmodel.HostGitViewModel;
 import no.syntakserror.lyngvi.gui.viewmodel.SessionViewModel;
 import no.syntakserror.lyngvi.gui.viewmodel.Settings;
 
 /**
  * «New conversation» (spec §9.3), in three groups: what the conversation is about (title, repositories), who
- * answers (agent, model), and — folded away, because the sandbox's defaults are nearly always right — the
- * container itself (history depth, resource limits, shared caches). The repositories are listed by name, not in
+ * answers (agent, model) with history depth always at hand, and — folded away, because the sandbox's defaults are
+ * nearly always right — the container's resource limits and shared caches. The repositories are listed by name, not in
  * the order they were registered, so the eye finds one in a long list; the ones ticked are remembered per sandbox,
  * so the next conversation starts from the same choice.
  */
@@ -54,8 +59,12 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
     /** The width of the label column, shared by the two grids so the folded section lines up with the rest. */
     private static final double LABEL_WIDTH = 110;
 
-    public NewSessionDialog(Window owner, ResourceBundle b, Messages m, SessionViewModel sessions, Settings settings, Path sandboxDir,
-                            List<RepoEntry> registered, List<AgentInfo> agents, String defaultAgent, List<ResourcePreset> presets) {
+    /** Default history depth in commits when creating a new conversation. */
+    static final int DEFAULT_DEPTH = 15;
+
+    public NewSessionDialog(Window owner, ResourceBundle b, Messages m, SessionViewModel sessions, HostGitViewModel hostGit,
+                            Settings settings, Path sandboxDir, List<RepoEntry> registered, List<AgentInfo> agents,
+                            String defaultAgent, List<ResourcePreset> presets) {
         List<RepoEntry> repos = byName(registered);
         initOwner(owner);
         setTitle(b.getString("gui.session.new.title"));
@@ -153,14 +162,93 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
         HBox modelRow = new HBox(6, model, browseModels);
         modelRow.setAlignment(Pos.CENTER_LEFT);
 
-        // --- The container: history, limits, caches -----------------------------------------------------
-        ComboBox<History> history = new ComboBox<>(FXCollections.observableArrayList(History.values()));
-        history.setValue(History.SHALLOW);
-        TextField depth = new TextField();
-        depth.setPromptText(b.getString("gui.session.new.depth.prompt"));
-        depth.setPrefColumnCount(5);
-        HBox historyRow = new HBox(6, history, depth);
+        // --- History depth: slider capped by the selected repositories' commit count -------------------
+        Slider historySlider = new Slider(0, DEFAULT_DEPTH, DEFAULT_DEPTH);
+        historySlider.setBlockIncrement(1);
+        HBox.setHgrow(historySlider, Priority.ALWAYS);
+        Label historyValue = new Label(HistoryChoice.label(DEFAULT_DEPTH, 0, m));
+        historyValue.getStyleClass().add("history-value");
+        HBox historyRow = new HBox(10, historySlider, historyValue);
         historyRow.setAlignment(Pos.CENTER_LEFT);
+
+        AtomicReference<Map<String, Integer>> commitCounts = new AtomicReference<>(Map.of());
+        AtomicBoolean countsLoaded = new AtomicBoolean(false);
+        AtomicBoolean updatingSlider = new AtomicBoolean(false);
+        AtomicInteger desiredDepth = new AtomicInteger(DEFAULT_DEPTH);
+        AtomicInteger currentMax = new AtomicInteger(0);
+
+        Runnable updateHistoryBounds = () -> {
+            List<String> selected = new ArrayList<>();
+            if (!noRepos.isSelected()) {
+                for (int i = 0; i < repos.size(); i++) {
+                    if (repoBoxes.get(i).isSelected()) selected.add(repos.get(i).name());
+                }
+            }
+            if (noRepos.isSelected() || selected.isEmpty()) {
+                currentMax.set(0);
+                historyRow.setDisable(true);
+                historyValue.setText(HistoryChoice.label(0, 0, m));
+                return;
+            }
+            if (!countsLoaded.get()) {
+                currentMax.set(0);
+                historyRow.setDisable(false);
+                int val = (int) Math.round(historySlider.getValue());
+                historyValue.setText(HistoryChoice.label(val, 0, m));
+                return;
+            }
+            int max = HistoryChoice.maxCommits(selected, commitCounts.get());
+            currentMax.set(max);
+            if (max <= 0) {
+                historyRow.setDisable(true);
+                updatingSlider.set(true);
+                try {
+                    historySlider.setMax(1);
+                    historySlider.setValue(0);
+                } finally {
+                    updatingSlider.set(false);
+                }
+                historyValue.setText(HistoryChoice.label(0, 0, m));
+                return;
+            }
+            historyRow.setDisable(false);
+            int clamped = HistoryChoice.clamp(desiredDepth.get(), max);
+            updatingSlider.set(true);
+            try {
+                historySlider.setMax(max);
+                historySlider.setValue(clamped);
+            } finally {
+                updatingSlider.set(false);
+            }
+            historyValue.setText(HistoryChoice.label(clamped, max, m));
+        };
+
+        historySlider.valueProperty().addListener((o, a, v) -> {
+            if (updatingSlider.get()) return;
+            int rounded = (int) Math.round(v.doubleValue());
+            desiredDepth.set(rounded);
+            historyValue.setText(HistoryChoice.label(rounded, currentMax.get(), m));
+        });
+        historySlider.valueChangingProperty().addListener((o, was, changing) -> {
+            if (!changing) {
+                updatingSlider.set(true);
+                try {
+                    historySlider.setValue(Math.round(historySlider.getValue()));
+                } finally {
+                    updatingSlider.set(false);
+                }
+            }
+        });
+        repoBoxes.forEach(cb -> cb.selectedProperty().addListener((o, a, v) -> updateHistoryBounds.run()));
+        noRepos.selectedProperty().addListener((o, a, v) -> updateHistoryBounds.run());
+        updateHistoryBounds.run();
+        hostGit.commitCounts(counts -> {
+            commitCounts.set(counts);
+            countsLoaded.set(true);
+            updateHistoryBounds.run();
+        });
+
+        // --- The container: limits, caches --------------------------------------------------------------
         TextField mem = new TextField();
         mem.setPromptText("8g");
         mem.setPrefColumnCount(6);
@@ -211,13 +299,17 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
         main.add(split, 0, row++);
         main.addRow(row++, new Label(b.getString("gui.session.new.agent")), agent);
         main.addRow(row++, new Label(b.getString("gui.session.new.model")), modelRow);
+        Separator historySplit = new Separator();
+        GridPane.setColumnSpan(historySplit, 2);
+        GridPane.setMargin(historySplit, new Insets(6, 0, 6, 0));
+        main.add(historySplit, 0, row++);
+        main.addRow(row++, new Label(b.getString("gui.session.new.history")), historyRow);
 
         // Inset by the pane's padding, and the label column narrower by as much, so its fields line up with the rest.
         GridPane containerGrid = grid();
         containerGrid.setPadding(new Insets(10, 12, 12, 12));
         containerGrid.getColumnConstraints().getFirst().setMinWidth(LABEL_WIDTH - 12);
         row = 0;
-        containerGrid.addRow(row++, new Label(b.getString("gui.session.new.history")), historyRow);
         containerGrid.addRow(row++, new Label(b.getString("gui.session.new.preset")), preset);
         containerGrid.addRow(row++, new Label(b.getString("gui.session.new.resources")), limitsRow);
         containerGrid.addRow(row++, new Label(b.getString("gui.session.new.cache")), cache);
@@ -242,11 +334,13 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
             for (int i = 0; i < repos.size(); i++) if (repoBoxes.get(i).isSelected()) selected.add(repos.get(i).name());
             settings.setLastRepos(sandboxDir, noRepos.isSelected() ? List.of() : selected);
             settings.save();
-            Optional<Integer> d = Optional.empty();
-            try {
-                if (!depth.getText().isBlank()) d = Optional.of(Integer.parseInt(depth.getText().strip()));
-            } catch (NumberFormatException ignored) {
-                // an unparsable depth falls back to the profile default
+            Optional<History> chosenHistory = Optional.empty();
+            Optional<Integer> chosenDepth = Optional.empty();
+            if (!noRepos.isSelected() && !historyRow.isDisabled()) {
+                int value = (int) Math.round(historySlider.getValue());
+                HistoryChoice hc = HistoryChoice.of(value, currentMax.get());
+                chosenHistory = Optional.of(hc.history());
+                chosenDepth = hc.depth();
             }
             ResourceLimits typed = new ResourceLimits(blank(mem), null, blank(cpus), null);
             ResourceLimits limits = preset.getValue() != null ? preset.getValue().limits().merge(typed)
@@ -256,9 +350,50 @@ public final class NewSessionDialog extends Dialog<NewSessionOptions> {
                     noRepos.isSelected() || selected.size() == repos.size() ? Optional.empty() : Optional.of(selected),
                     agent.getValue() == null ? Optional.empty() : Optional.of(agent.getValue().id()),
                     ModelDropdown.selected(model),
-                    Optional.ofNullable(history.getValue()), d, Optional.ofNullable(limits), noRepos.isSelected(),
+                    chosenHistory, chosenDepth, Optional.ofNullable(limits), noRepos.isSelected(),
                     Optional.ofNullable(cache.getValue()));
         });
+    }
+
+    /**
+     * Pure mapping between the history slider's integer value and the {@link History} + {@code depth} sent to core,
+     * plus the upper bound derived from the selected repositories' commit counts.
+     */
+    record HistoryChoice(History history, Optional<Integer> depth) {
+
+        /** Largest commit count among the selected repositories; {@code 0} when none are selected or none have commits. */
+        static int maxCommits(List<String> selectedRepos, Map<String, Integer> commitCounts) {
+            int max = 0;
+            for (String name : selectedRepos) {
+                Integer count = commitCounts.get(name);
+                if (count != null && count > max) max = count;
+            }
+            return max;
+        }
+
+        /** Clamps a desired depth into {@code [0, max]} (or {@code 0} when {@code max <= 0}). */
+        static int clamp(int desired, int max) {
+            if (max <= 0) return 0;
+            return Math.max(0, Math.min(desired, max));
+        }
+
+        /**
+         * Translates a slider value into the {@link History} mode and optional depth for {@link NewSessionOptions}.
+         * {@code 0} means no history; reaching {@code max} (when known, {@code max > 0}) means full history; anything
+         * in between is a shallow clone of that many commits.
+         */
+        static HistoryChoice of(int value, int max) {
+            if (value <= 0) return new HistoryChoice(History.NONE, Optional.empty());
+            if (max > 0 && value >= max) return new HistoryChoice(History.FULL, Optional.empty());
+            return new HistoryChoice(History.SHALLOW, Optional.of(value));
+        }
+
+        /** Human-readable readout beside the slider. */
+        static String label(int value, int max, Messages m) {
+            if (value <= 0) return m.get("gui.session.new.history.none");
+            if (max > 0 && value >= max) return m.get("gui.session.new.history.all", max);
+            return value == 1 ? m.get("gui.session.new.history.one") : m.get("gui.session.new.history.many", value);
+        }
     }
 
     /**

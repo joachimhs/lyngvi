@@ -11,6 +11,7 @@
 	import Features from '#lib/components/Features.svelte';
 	import Hardening from '#lib/components/Hardening.svelte';
 	import Install from '#lib/components/Install.svelte';
+	import Changelog from '#lib/components/Changelog.svelte';
 	import Footer from '#lib/components/Footer.svelte';
 </script>
 
@@ -28,6 +29,7 @@
 	<Features />
 	<Hardening />
 	<Install />
+	<Changelog />
 </main>
 
 <Footer />

@@ -51,6 +51,16 @@ public final class HostGitService {
         return List.copyOf(out);
     }
 
+    /** How many commits each registered repository has reachable from {@code HEAD}, keyed by repository name. */
+    public Map<String, Integer> commitCounts() {
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        for (RepoEntry e : sandbox.config().repos()) {
+            HostGit git = new HostGit(sandbox.runner(), e.path());
+            out.put(e.name(), git.isGitRepo() ? git.commitCount() : 0);
+        }
+        return Map.copyOf(out);
+    }
+
     /** One registered repository, by name. */
     public HostStatus status(String repo, boolean fetch) {
         return status(entry(repo), fetch, DEFAULT_LOG_LIMIT);

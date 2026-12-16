@@ -6,7 +6,7 @@
 
   <groupId>no.syntakserror.lyngvi</groupId>
   <artifactId>lyngvi-parent</artifactId>
-  <version>2.0.0-pre-2</version>
+  <version>2.0.0-pre-3</version>
   <packaging>pom</packaging>
   <name>lyngvi</name>
   <description>A hardened, agent-agnostic sandbox for autonomous coding agents.</description>
@@ -35,6 +35,7 @@
     <mysql.version>9.2.0</mysql.version>
     <picocli.version>4.7.7</picocli.version>
     <javafx.version>25.0.1</javafx.version>
+    <jsvg.version>2.2.0</jsvg.version>
     <junit.version>5.13.4</junit.version>
     <assertj.version>3.27.6</assertj.version>
   </properties>
@@ -99,6 +100,11 @@
         <groupId>info.picocli</groupId>
         <artifactId>picocli</artifactId>
         <version>${picocli.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.weisj</groupId>
+        <artifactId>jsvg</artifactId>
+        <version>${jsvg.version}</version>
       </dependency>
       <dependency>
         <groupId>org.junit.jupiter</groupId>

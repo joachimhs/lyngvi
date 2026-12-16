@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -62,6 +63,7 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
     private final TitledPane applyPane;
     private final TitledPane holdPane;
     private final TitledPane rejectPane;
+    private final SplitPane bucketSplit = new SplitPane();
     private final VBox altBox = new VBox(4);
     private final VBox hostBox = new VBox(2);
     /** The standing warning about everything the delivery would leave behind; empty and hidden when it leaves none. */
@@ -128,16 +130,17 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
         spinner.setPrefSize(18, 18);
         spinner.setVisible(false);
 
-        applyPane = new TitledPane(b.getString("gui.deliver.bucket.apply"), bucketList(applyList, 240, false));
-        holdPane = new TitledPane(b.getString("gui.deliver.bucket.hold"), bucketList(holdList, 140, true));
-        holdPane.setExpanded(false);
-        rejectPane = new TitledPane(b.getString("gui.deliver.bucket.reject"), bucketList(rejectList, 140, false));
-        rejectPane.setExpanded(false);
+        applyPane = bucketPane("gui.deliver.bucket.apply", applyList, false);
+        holdPane = bucketPane("gui.deliver.bucket.hold", holdList, true);
+        rejectPane = bucketPane("gui.deliver.bucket.reject", rejectList, false);
         for (ListView<DeliverFiles.Entry> list : lists) {
             list.getSelectionModel().selectedItemProperty().addListener((o, a, v) -> pick(list, v));
         }
+        bucketSplit.setOrientation(Orientation.VERTICAL);
+        bucketSplit.getStyleClass().add("deliver-buckets");
         altBox.setPadding(new Insets(0, 0, 4, 0));
         warnBox.getStyleClass().add("deliver-warning");
+        visible(bucketSplit, false);
         visible(altBox, false);
         visible(hostBox, false);
         visible(warnBox, false);
@@ -147,9 +150,9 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
         diffHolder.setMinWidth(260);
         diffHint.getStyleClass().add("diff-empty");
         diffHint.setWrapText(true);
-        VBox buckets = new VBox(6, altBox, applyPane, holdPane, rejectPane, hostBox);
+        VBox buckets = new VBox(6, altBox, bucketSplit, hostBox);
         buckets.setMinWidth(220);
-        VBox.setVgrow(applyPane, Priority.ALWAYS);
+        VBox.setVgrow(bucketSplit, Priority.ALWAYS);
         SplitPane split = new SplitPane(buckets, diffHolder);
         split.setDividerPositions(0.42);
         SplitPane.setResizableWithParent(buckets, false);
@@ -209,12 +212,21 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
         load();
     }
 
+    /** One bucket: non-collapsible titled section that stretches to its share of the vertical split pane. */
+    private TitledPane bucketPane(String titleKey, ListView<DeliverFiles.Entry> list, boolean hold) {
+        TitledPane pane = new TitledPane(b.getString(titleKey), bucketList(list, hold));
+        pane.setCollapsible(false);
+        pane.setMinHeight(48);
+        pane.setMaxHeight(Double.MAX_VALUE);
+        return pane;
+    }
+
     /** One bucket: the files as rows, the held ones with a tick box, and the selection that drives the diff pane. */
-    private ListView<DeliverFiles.Entry> bucketList(ListView<DeliverFiles.Entry> list, double height, boolean hold) {
+    private ListView<DeliverFiles.Entry> bucketList(ListView<DeliverFiles.Entry> list, boolean hold) {
         list.getStyleClass().add("diff-file-list");
         list.setCellFactory(v -> new FileCell(hold));
-        list.setPrefHeight(height);
         list.setMinHeight(0);
+        list.setMaxHeight(Double.MAX_VALUE);
         return list;
     }
 
@@ -335,6 +347,8 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
     /** Empties the three buckets and the diff pane, and drops whatever patches are still on their way. */
     private void clear() {
         for (ListView<DeliverFiles.Entry> list : lists) list.getItems().clear();
+        bucketSplit.getItems().clear();
+        visible(bucketSplit, false);
         altBox.getChildren().clear();
         visible(altBox, false);
         hostBox.getChildren().clear();
@@ -350,6 +364,8 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
 
     private void render(ReviewResult r) {
         String keep = selected == null ? null : selected.key();
+        List<Node> prevPanes = List.copyOf(bucketSplit.getItems());
+        double[] prevDividers = bucketSplit.getDividerPositions();
         clear();
         List<DeliverFiles.Entry> apply = DeliverFiles.bucket(r, DeliverFiles.APPLY);
         List<DeliverFiles.Entry> hold = DeliverFiles.bucket(r, DeliverFiles.HOLD);
@@ -359,9 +375,26 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
         fill(applyList, applyPane, "gui.deliver.bucket.apply", apply, false);
         fill(holdList, holdPane, "gui.deliver.bucket.hold", hold, true);
         fill(rejectList, rejectPane, "gui.deliver.bucket.reject", reject, true);
-        // Files kept out of the delivery are the ones worth opening: the collapsed pane is where they go unnoticed.
-        if (!hold.isEmpty()) holdPane.setExpanded(true);
-        if (apply.isEmpty() && hold.isEmpty() && !reject.isEmpty()) rejectPane.setExpanded(true);
+        // Only non-empty buckets occupy space; the vertical split pane lets the user resize them across the full left side.
+        List<TitledPane> shown = new ArrayList<>();
+        List<Integer> counts = new ArrayList<>();
+        if (!apply.isEmpty()) {
+            shown.add(applyPane);
+            counts.add(apply.size());
+        }
+        if (!hold.isEmpty()) {
+            shown.add(holdPane);
+            counts.add(hold.size());
+        }
+        if (!reject.isEmpty()) {
+            shown.add(rejectPane);
+            counts.add(reject.size());
+        }
+        bucketSplit.getItems().setAll(shown);
+        visible(bucketSplit, !shown.isEmpty());
+        if (shown.size() > 1) {
+            bucketSplit.setDividerPositions(shown.equals(prevPanes) ? prevDividers : DeliverFiles.dividerPositions(counts));
+        }
         for (Map.Entry<String, ReviewResult.RepoReview> e : r.repos().entrySet()) {
             ReviewResult.HostInfo host = e.getValue().host();
             if (host == null || !(host.isProtected() || host.dirty())) continue;
@@ -439,11 +472,9 @@ public final class DeliverDialog extends Dialog<ApplyResult> {
         return String.join(", ", parts);
     }
 
-    /** Opens the bucket a file sits in and selects it, so «show them» lands on the file and its diff. */
+    /** Selects the file in its bucket and scrolls to it, so «show them» lands on the file and its diff. */
     private void reveal(DeliverFiles.Entry entry) {
         ListView<DeliverFiles.Entry> list = listOf(entry);
-        if (list == holdList) holdPane.setExpanded(true);
-        if (list == rejectList) rejectPane.setExpanded(true);
         list.getSelectionModel().select(entry);
         list.scrollTo(entry);
         list.requestFocus();

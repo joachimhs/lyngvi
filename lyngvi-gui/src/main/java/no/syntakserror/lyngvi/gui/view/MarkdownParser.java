@@ -31,10 +31,24 @@ public final class MarkdownParser {
         }
     }
 
-    /** One styled run of inline text. */
-    public record Run(String text, boolean bold, boolean italic, boolean code, String link) {}
+    /** One styled run of inline text, a link, or an image (optionally wrapped in a link). */
+    public record Run(String text, boolean bold, boolean italic, boolean code, String link, String image) {
+        public Run(String text, boolean bold, boolean italic, boolean code, String link) {
+            this(text, bold, italic, code, link, null);
+        }
+    }
 
-    private static final Pattern INLINE = Pattern.compile("(`[^`]+`)|(\\*\\*[^*]+\\*\\*)|(__[^_]+__)|(\\*[^*\\s][^*]*\\*)|(_[^_\\s][^_]*_)|(\\[[^\\]]+]\\([^)]+\\))|(https?://\\S+)");
+    private static final Pattern INLINE = Pattern.compile(
+            "(`[^`]+`)"
+            + "|(\\*\\*[^*]+\\*\\*)"
+            + "|(__[^_]+__)"
+            + "|(\\*[^*\\s][^*]*\\*)"
+            + "|(_[^_\\s][^_]*_)"
+            + "|(\\[!\\[[^\\]]*]\\([^)]+\\)]\\([^)]+\\))"
+            + "|(!\\[[^\\]]*]\\([^)]+\\))"
+            + "|(\\[[^\\]]+]\\([^)]+\\))"
+            + "|((?i:<img\\b[^>]*>))"
+            + "|(https?://\\S+)");
 
     /** One cell of the dashed line under a table header: dashes, with a colon on the side the column aligns to. */
     private static final Pattern DELIMITER = Pattern.compile(":?-+:?");
@@ -203,13 +217,56 @@ public final class MarkdownParser {
             else if (m.group(2) != null || m.group(3) != null) runs.add(new Run(g.substring(2, g.length() - 2), true, false, false, null));
             else if (m.group(4) != null || m.group(5) != null) runs.add(new Run(g.substring(1, g.length() - 1), false, true, false, null));
             else if (m.group(6) != null) {
+                int imgClose = g.indexOf("](");
+                int linkSplit = g.indexOf(")](", imgClose + 2);
+                String alt = g.substring(3, imgClose);
+                String src = parseTarget(g.substring(imgClose + 2, linkSplit));
+                String href = parseTarget(g.substring(linkSplit + 3, g.length() - 1));
+                runs.add(new Run(alt, false, false, false, href, src));
+            } else if (m.group(7) != null) {
                 int close = g.indexOf("](");
-                runs.add(new Run(g.substring(1, close), false, false, false, g.substring(close + 2, g.length() - 1)));
+                String alt = g.substring(2, close);
+                String src = parseTarget(g.substring(close + 2, g.length() - 1));
+                runs.add(new Run(alt, false, false, false, null, src));
+            } else if (m.group(8) != null) {
+                int close = g.indexOf("](");
+                runs.add(new Run(g.substring(1, close), false, false, false, parseTarget(g.substring(close + 2, g.length() - 1))));
+            } else if (m.group(9) != null) {
+                String src = htmlAttr(g, "src");
+                if (src != null && !src.isBlank()) {
+                    String alt = htmlAttr(g, "alt");
+                    runs.add(new Run(alt == null ? "" : alt, false, false, false, null, src.strip()));
+                } else {
+                    runs.add(new Run(g, false, false, false, null));
+                }
             } else runs.add(new Run(g, false, false, false, g));
             last = m.end();
         }
         if (last < text.length()) runs.add(new Run(text.substring(last), false, false, false, null));
         return runs;
+    }
+
+    /** Extracts the URL or path from a markdown {@code (target "optional title")} destination. */
+    static String parseTarget(String raw) {
+        if (raw == null) return "";
+        String t = raw.strip();
+        if (t.startsWith("<")) {
+            int end = t.indexOf('>');
+            if (end > 1) return t.substring(1, end).strip();
+        }
+        int ws = -1;
+        for (int i = 0; i < t.length(); i++) {
+            if (Character.isWhitespace(t.charAt(i))) { ws = i; break; }
+        }
+        return ws < 0 ? t : t.substring(0, ws);
+    }
+
+    /** Extracts a quoted attribute value (double or single quotes) from an HTML tag, or {@code null} if absent. */
+    static String htmlAttr(String tag, String attr) {
+        Pattern p = Pattern.compile("(?i)\\b" + Pattern.quote(attr) + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+        Matcher m = p.matcher(tag);
+        if (!m.find()) return null;
+        return m.group(1) != null ? m.group(1) : m.group(2);
     }
 
     /** The text without markup, for previews and titles. */

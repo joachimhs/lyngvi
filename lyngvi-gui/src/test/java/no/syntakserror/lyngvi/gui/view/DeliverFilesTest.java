@@ -173,4 +173,29 @@ class DeliverFilesTest {
         // A file the core gave no reason is still named, so it cannot go out of sight.
         assertThat(DeliverFiles.line(new DeliverFiles.Entry("api", file("x", "hold")), r -> r)).isEqualTo("api/x");
     }
+
+    @Test
+    void dividerPositionsAreEmptyWhenFewerThanTwoBucketsAreShown() {
+        assertThat(DeliverFiles.dividerPositions(List.of())).isEmpty();
+        assertThat(DeliverFiles.dividerPositions(List.of(22))).isEmpty();
+    }
+
+    @Test
+    void dividerPositionsGiveEachBucketAFloorAndSplitTheRestByCount() {
+        double[] equalTwo = DeliverFiles.dividerPositions(List.of(5, 5));
+        assertThat(equalTwo).hasSize(1);
+        assertThat(equalTwo[0]).isCloseTo(0.50, org.assertj.core.data.Offset.offset(0.001));
+
+        // 20 vs 2: the larger bucket gets most of the height while the smaller keeps at least 20%.
+        double[] skewedTwo = DeliverFiles.dividerPositions(List.of(20, 2));
+        assertThat(skewedTwo).hasSize(1);
+        assertThat(skewedTwo[0]).isBetween(0.70, 0.80);
+
+        // Three buckets: strictly ordered inside (0, 1), each with at least 20%.
+        double[] three = DeliverFiles.dividerPositions(List.of(20, 2, 1));
+        assertThat(three).hasSize(2);
+        assertThat(three[0]).isGreaterThan(0.50);
+        assertThat(three[1] - three[0]).isGreaterThanOrEqualTo(0.20);
+        assertThat(1.0 - three[1]).isGreaterThanOrEqualTo(0.20);
+    }
 }

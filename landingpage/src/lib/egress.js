@@ -64,7 +64,10 @@ export const allowed = {
 		'models.opencode.ai',
 		'opencode.ai',
 		'models.dev',
-		'openrouter.ai'
+		'openrouter.ai',
+		'aicode.googleapis.com',
+		'generativelanguage.googleapis.com',
+		'antigravity.google'
 	],
 	/** Added on this machine with ./setup.sh domain add — these are only an example. */
 	user: ['github.com', 'deb.debian.org', 'repo.maven.apache.org']

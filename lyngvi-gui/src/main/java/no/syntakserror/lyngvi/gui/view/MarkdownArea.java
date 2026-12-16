@@ -3,12 +3,19 @@ package no.syntakserror.lyngvi.gui.view;
 import java.awt.Desktop;
 import java.net.URI;
 import java.util.List;
+import java.util.function.Consumer;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Separator;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.ColumnConstraints;
@@ -16,6 +23,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
@@ -27,10 +35,20 @@ import javafx.scene.text.TextFlow;
  */
 public final class MarkdownArea extends VBox {
 
+    /**
+     * Loads a markdown image target (relative path or URL) and delivers the decoded JavaFX {@link Image} on the FX
+     * thread, or {@code null} when the image cannot be loaded.
+     */
+    @FunctionalInterface
+    public interface ImageLoader {
+        void load(String target, Consumer<Image> onLoaded);
+    }
+
     /** What a table column is never squeezed below, so a narrow column keeps a few characters of its content. */
     private static final double MIN_COLUMN = 60;
 
     private String markdown = "";
+    private ImageLoader imageLoader;
 
     public MarkdownArea() {
         getStyleClass().add("markdown");
@@ -47,6 +65,10 @@ public final class MarkdownArea extends VBox {
 
     public String getMarkdown() {
         return markdown;
+    }
+
+    public void setImageLoader(ImageLoader loader) {
+        this.imageLoader = loader;
     }
 
     public void setMarkdown(String text) {
@@ -116,6 +138,8 @@ public final class MarkdownArea extends VBox {
                 return list;
             }
             default -> {
+                MarkdownParser.Run solo = singleImage(b.text());
+                if (solo != null && imageLoader != null) return imageNode(solo, true);
                 return flow(b.text());
             }
         }
@@ -127,7 +151,7 @@ public final class MarkdownArea extends VBox {
      * is too narrow, {@link GridPane} takes the same amount off every column until it hits the column's minimum, so
      * the wide prose column gives up its width first and wraps, and the short ones stay readable.
      */
-    private static Node table(MarkdownParser.Table t) {
+    private Node table(MarkdownParser.Table t) {
         GridPane grid = new GridPane();
         grid.getStyleClass().add("md-table");
         grid.setMinWidth(0);
@@ -148,7 +172,7 @@ public final class MarkdownArea extends VBox {
         return grid;
     }
 
-    private static Node cell(String text, MarkdownParser.Align align, boolean last, boolean header) {
+    private Node cell(String text, MarkdownParser.Align align, boolean last, boolean header) {
         TextFlow f = flow(text);
         f.getStyleClass().add("md-table-cell");
         if (header) f.getStyleClass().add("md-table-head");
@@ -173,19 +197,27 @@ public final class MarkdownArea extends VBox {
         return lang.equals("diff") || lang.equals("patch") || DiffPaneBuilder.looksLikeDiff(b.text());
     }
 
-    private static TextFlow flow(String text) {
+    private TextFlow flow(String text) {
         TextFlow f = new TextFlow();
         f.getStyleClass().add("md-paragraph");
         f.setMinWidth(0);
         f.setMaxWidth(Double.MAX_VALUE);
         List<MarkdownParser.Run> runs = MarkdownParser.inline(text);
         for (MarkdownParser.Run r : runs) {
+            if (r.image() != null) {
+                if (imageLoader != null) {
+                    f.getChildren().add(imageNode(r, false));
+                } else {
+                    f.getChildren().add(imageFallbackText(r));
+                }
+                continue;
+            }
             if (r.link() != null) {
                 // Text, not Hyperlink: a control inside a flow is one opaque character to the flow, and would be a
                 // hole in the text the transcript selection can copy. A plain click opens it; a drag selects it.
                 Text link = new Text(r.text());
                 link.getStyleClass().addAll("md-text", "md-link");
-                link.setCursor(javafx.scene.Cursor.HAND);
+                link.setCursor(Cursor.HAND);
                 link.setOnMouseClicked(e -> { if (e.isStillSincePress()) browse(r.link()); });
                 f.getChildren().add(link);
                 continue;
@@ -198,6 +230,74 @@ public final class MarkdownArea extends VBox {
             f.getChildren().add(t);
         }
         return f;
+    }
+
+    /** Returns the lone image run when a paragraph consists solely of one image (and optional whitespace). */
+    private static MarkdownParser.Run singleImage(String text) {
+        MarkdownParser.Run found = null;
+        for (MarkdownParser.Run r : MarkdownParser.inline(text)) {
+            if (r.image() != null) {
+                if (found != null) return null;
+                found = r;
+            } else if (!r.text().isBlank()) {
+                return null;
+            }
+        }
+        return found;
+    }
+
+    private Node imageNode(MarkdownParser.Run r, boolean block) {
+        StackPane holder = new StackPane();
+        holder.setAlignment(Pos.CENTER_LEFT);
+        holder.getStyleClass().add(block ? "md-image" : "md-inline-image");
+        if (block) {
+            holder.setMinWidth(0);
+            holder.setMaxWidth(Double.MAX_VALUE);
+        }
+        imageLoader.load(r.image(), img -> {
+            if (img == null || img.isError() || img.getWidth() <= 0 || img.getHeight() <= 0) {
+                Label fallback = new Label(r.text().isEmpty() ? r.image() : r.text());
+                fallback.getStyleClass().add("md-image-fallback");
+                fallback.setWrapText(true);
+                if (r.link() != null) {
+                    fallback.setCursor(Cursor.HAND);
+                    fallback.setOnMouseClicked(e -> { if (e.isStillSincePress()) browse(r.link()); });
+                }
+                holder.getChildren().setAll(fallback);
+                return;
+            }
+            ImageView view = new ImageView(img);
+            view.setPreserveRatio(true);
+            view.setSmooth(true);
+            view.fitWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+                double avail = getWidth() - 4;
+                return avail > 0 ? Math.min(img.getWidth(), avail) : img.getWidth();
+            }, widthProperty()));
+            if (!r.text().isEmpty()) Tooltip.install(view, new Tooltip(r.text()));
+            if (r.link() != null) {
+                view.setCursor(Cursor.HAND);
+                view.setOnMouseClicked(e -> { if (e.isStillSincePress()) browse(r.link()); });
+            }
+            holder.getChildren().setAll(view);
+        });
+        return holder;
+    }
+
+    private static Text imageFallbackText(MarkdownParser.Run r) {
+        String label = r.text().isEmpty() ? r.image() : r.text();
+        String href = r.link() != null ? r.link() : (isHttpUrl(r.image()) ? r.image() : null);
+        Text t = new Text(label);
+        t.getStyleClass().add("md-text");
+        if (href != null) {
+            t.getStyleClass().add("md-link");
+            t.setCursor(Cursor.HAND);
+            t.setOnMouseClicked(e -> { if (e.isStillSincePress()) browse(href); });
+        }
+        return t;
+    }
+
+    private static boolean isHttpUrl(String s) {
+        return s != null && (s.startsWith("http://") || s.startsWith("https://"));
     }
 
     static void browse(String url) {

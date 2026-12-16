@@ -59,6 +59,11 @@ public final class HostGitViewModel extends BaseViewModel {
         call(() -> sandbox().hostGitService().status(repo, fetch), onResult);
     }
 
+    /** How many commits each registered repository holds on its current branch, keyed by repository name. */
+    public void commitCounts(Consumer<Map<String, Integer>> onResult) {
+        call(() -> sandbox().hostGitService().commitCounts(), onResult);
+    }
+
     /** The commits of one branch in one repository; the checked-out branch when none is given. */
     public void commitsOn(String repo, Optional<String> branch, Consumer<List<HostCommit>> onResult) {
         call(() -> sandbox().hostGitService().log(repo, branch, LOG_LIMIT), onResult);

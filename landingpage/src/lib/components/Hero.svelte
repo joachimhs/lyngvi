@@ -27,7 +27,9 @@
 		{ kind: 'warn', text: '  hold     bin/run.sh             EXECUTABLE' },
 		{ kind: 'bad', text: '  reject   ../secrets.env         PATH_TRAVERSAL' },
 		{ kind: 'cmd', text: './setup.sh session apply 7f3a2c --branch agent/fix-login' },
-		{ kind: 'ok', text: '✔ 2 files committed on agent/fix-login' }
+		{ kind: 'ok', text: '✔ 2 files committed on agent/fix-login' },
+		{ kind: 'cmd', text: './setup.sh repo push shop --branch agent/fix-login' },
+		{ kind: 'ok', text: '✔ pushed origin/agent/fix-login from your machine' }
 	];
 </script>
 

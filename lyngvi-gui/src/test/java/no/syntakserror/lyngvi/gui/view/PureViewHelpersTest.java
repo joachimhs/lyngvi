@@ -1174,6 +1174,42 @@ class PureViewHelpersTest {
         assertThat(NewSessionDialog.abbreviate(Path.of("/srv/api"), Path.of(""))).isEqualTo("/srv/api");
     }
 
+    @Test
+    void historySliderDefaultsToFifteenAndCapsAtSelectedReposCommitCount() {
+        assertThat(NewSessionDialog.DEFAULT_DEPTH).isEqualTo(15);
+
+        Map<String, Integer> counts = Map.of("small", 8, "big", 120, "empty", 0);
+        assertThat(NewSessionDialog.HistoryChoice.maxCommits(List.of("small"), counts)).isEqualTo(8);
+        assertThat(NewSessionDialog.HistoryChoice.maxCommits(List.of("small", "big"), counts)).isEqualTo(120);
+        assertThat(NewSessionDialog.HistoryChoice.maxCommits(List.of("empty"), counts)).isZero();
+        assertThat(NewSessionDialog.HistoryChoice.maxCommits(List.of(), counts)).isZero();
+
+        assertThat(NewSessionDialog.HistoryChoice.clamp(15, 120)).isEqualTo(15);
+        assertThat(NewSessionDialog.HistoryChoice.clamp(15, 8)).isEqualTo(8);
+        assertThat(NewSessionDialog.HistoryChoice.clamp(15, 0)).isZero();
+        assertThat(NewSessionDialog.HistoryChoice.clamp(-3, 8)).isZero();
+
+        assertThat(NewSessionDialog.HistoryChoice.of(0, 120))
+                .isEqualTo(new NewSessionDialog.HistoryChoice(History.NONE, java.util.Optional.empty()));
+        assertThat(NewSessionDialog.HistoryChoice.of(15, 120))
+                .isEqualTo(new NewSessionDialog.HistoryChoice(History.SHALLOW, java.util.Optional.of(15)));
+        assertThat(NewSessionDialog.HistoryChoice.of(120, 120))
+                .isEqualTo(new NewSessionDialog.HistoryChoice(History.FULL, java.util.Optional.empty()));
+        assertThat(NewSessionDialog.HistoryChoice.of(15, 0))
+                .isEqualTo(new NewSessionDialog.HistoryChoice(History.SHALLOW, java.util.Optional.of(15)));
+
+        Messages en = Messages.forLanguage("en");
+        assertThat(NewSessionDialog.HistoryChoice.label(0, 120, en)).isEqualTo("None");
+        assertThat(NewSessionDialog.HistoryChoice.label(1, 120, en)).isEqualTo("1 commit");
+        assertThat(NewSessionDialog.HistoryChoice.label(15, 120, en)).isEqualTo("15 commits");
+        assertThat(NewSessionDialog.HistoryChoice.label(120, 120, en)).isEqualTo("All (120)");
+
+        Messages nb = Messages.forLanguage("nb");
+        assertThat(NewSessionDialog.HistoryChoice.label(0, 120, nb)).isEqualTo("Ingen");
+        assertThat(NewSessionDialog.HistoryChoice.label(15, 120, nb)).isEqualTo("15 commits");
+        assertThat(NewSessionDialog.HistoryChoice.label(120, 120, nb)).isEqualTo("Alle (120)");
+    }
+
     /**
      * The new-sandbox wizard's one forward button: it runs the step while the step has work left, and only moves
      * on once that work is done — a step whose work failed is a dead end unless the wizard may be left without it.

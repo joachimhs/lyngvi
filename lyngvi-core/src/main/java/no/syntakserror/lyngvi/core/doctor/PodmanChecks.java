@@ -99,8 +99,14 @@ public final class PodmanChecks {
         if (!missing.isEmpty()) {
             return Check.fail("generated", "Generated files missing: " + String.join(", ", missing), "Run 'setup.sh rebuild-config'");
         }
+        java.util.Set<Path> generated = new java.util.HashSet<>();
+        for (Path o : outputs) generated.add(o.normalize());
+        for (AgentDescriptor agent : AgentDescriptor.readAll(p.agents())) {
+            // Rendered per-agent AGENTS.md lives under agents/<id>/, which is walked as a source dir below.
+            generated.add(p.agentsMd(agent.id()).normalize());
+        }
         long newestSource = newest(List.of(p.profileJson(), p.sandboxConfig(), p.templates(), p.imageBase(), p.image().resolve("fragments"),
-                p.agents(), p.squidConfTemplate(), p.gatewayManifest()));
+                p.agents(), p.squidConfTemplate(), p.gatewayManifest()), generated);
         long oldestOutput = outputs.stream().mapToLong(PodmanChecks::mtime).min().orElse(0);
         if (newestSource > oldestOutput) {
             return Check.warn("generated", "Generated files are older than their sources", "Run 'setup.sh rebuild-config'");
@@ -168,16 +174,19 @@ public final class PodmanChecks {
         return Check.ok("image", StackService.baseImage() + " present");
     }
 
-    private static long newest(List<Path> sources) {
+    private static long newest(List<Path> sources, java.util.Set<Path> exclude) {
         long newest = 0;
         for (Path s : sources) {
             if (Files.isDirectory(s)) {
                 try (var files = Files.walk(s)) {
-                    newest = Math.max(newest, files.filter(Files::isRegularFile).mapToLong(PodmanChecks::mtime).max().orElse(0));
+                    newest = Math.max(newest, files
+                            .filter(Files::isRegularFile)
+                            .filter(f -> !exclude.contains(f.normalize()))
+                            .mapToLong(PodmanChecks::mtime).max().orElse(0));
                 } catch (IOException ignored) {
                     // skip unreadable directory
                 }
-            } else {
+            } else if (!exclude.contains(s.normalize())) {
                 newest = Math.max(newest, mtime(s));
             }
         }

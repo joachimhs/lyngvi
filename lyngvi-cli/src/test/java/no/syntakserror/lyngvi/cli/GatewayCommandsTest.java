@@ -120,9 +120,10 @@ class GatewayCommandsTest {
     void pluginsStatusLogsRestartRebuildAndCert() throws Exception {
         Run plugins = run("--json", "gateway", "plugin", "list");
         assertThat(plugins.exit()).isZero();
-        assertThat(plugins.json().get("plugins")).hasSize(3);
-        assertThat(plugins.json().get("plugins").get(1).get("type").asText()).isEqualTo("confluence");
-        assertThat(run("gateway", "plugin", "list").out()).contains("http").contains("confluence.jar").contains("jira.jar");
+        assertThat(plugins.json().get("plugins")).hasSize(4);
+        assertThat(plugins.json().get("plugins").get(1).get("type").asText()).isEqualTo("mysql");
+        assertThat(plugins.json().get("plugins").get(2).get("type").asText()).isEqualTo("confluence");
+        assertThat(run("gateway", "plugin", "list").out()).contains("http").contains("mysql").contains("confluence.jar").contains("jira.jar");
 
         Path copy = tmp.resolve("custom-jira.jar");
         Files.copy(sb.resolve("gateway/plugins/jira.jar"), copy);

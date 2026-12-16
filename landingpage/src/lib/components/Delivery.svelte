@@ -177,11 +177,11 @@
 		margin-top: 2.5rem;
 	}
 
-	/* The four steps as one line of events with a rule running through them. */
+	/* The delivery steps as one line of events with a rule running through them. */
 	.steps {
 		position: relative;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 		gap: 1.5rem;
 		margin: 0 0 2.5rem;
 		padding: 1.4rem 0 0;
