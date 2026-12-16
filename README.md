@@ -39,7 +39,7 @@ Lyngvi is built on four security principles:
    (`hold`), or rejected (`reject`). Approved changes go to a working branch,
    never directly to `main`.
 
-Status: **pre-release** (`2.0.0-pre-2`). See `CHANGELOG.md`.
+Status: **pre-release** (`2.0.0-pre-3`). See `CHANGELOG.md`.
 
 ## The desktop app
 
@@ -55,8 +55,9 @@ usage. Drag across messages or shift-click to select them, then copy with
 ⌘/Ctrl+C or the context menu.
 
 Add attachments with the attach button, drag files into the composer, or paste
-from the clipboard with ⌘/Ctrl+V. Pasted images are saved as PNG files and sent
-with the message.
+from the clipboard with ⌘/Ctrl+V. Pasted images are saved as PNG files, shown
+inline in the conversation with click-to-open zoom controls, and sent with the
+message. Markdown responses and the files pane also render inline SVGs.
 
 The strip above the composer is the delivery, read left to right: **In the
 sandbox** counts what the agent has changed and opens the file-by-file diff,
@@ -94,9 +95,9 @@ work there by hand should be a decision. **History** is the branch's commits,
 with the ones a delivery made marked as such and the ones that have not been
 pushed. “Push branch…” sits below both.
 
-The sidebar groups Sandbox, Traffic, Agents, Skills, Gateway and Host Git (the “On your machine” page); Agentic coding
-and Ask the agent; and Repositories, Domains, Profile and Toolchain. The app also
-has a console and a separate files window (⌘/Ctrl+B) that displays the selected
+The sidebar groups related views closer together: Sandbox, Traffic, Agents, Skills, Gateway and Host Git (the “On your machine” page); Agentic coding
+and Ask the agent; and Repositories, Domains, Profile and Toolchain (including custom toolchain management). The app also
+has a console (minimised by default) and a separate files window (⌘/Ctrl+B) that displays the selected
 session's working copy alongside the main window. The files window remembers its
 size and position.
 
@@ -107,7 +108,8 @@ available even when a review finds no changes.
 The Usage view under Agents shows quotas and spending for the selected agent.
 Quotas reported by the account appear as one bar per limit, with warnings at 75%,
 alerts at 90%, and reset times. It also shows the sandbox's token usage and costs
-by model and conversation, using the same data as `lyngvi agent usage <id>`.
+by model and conversation, using the same data as `lyngvi agent usage <id>`,
+with configurable manual model pricing for models without built-in rates.
 Agents that do not report account usage, including Claude Code, show only the
 usage recorded by the sandbox.
 
@@ -240,7 +242,7 @@ another sandbox.
 ./setup.sh session apply <id> --branch <b> [--message <m>] [--mode commit|stage] [--include <f>]... [--from ...]
 ./setup.sh agent list | status <id> | models <id> | login <id> [--mode <m>] | logout <id> | usage <id>
 ./setup.sh gateway list | status [--deep] | logs [--follow] | restart | rebuild [--no-cache]
-./setup.sh gateway instance add <id> --hostname <host> [--plugin http|confluence|jira|...] [--alias <host>]... [--scheme bearer|basic|header:<n>|query:<n>] [--mode path-prefix|path-exact|path-regex|query:<p>|none] [--config '<json>']
+./setup.sh gateway instance add <id> --hostname <host> [--plugin http|mysql|confluence|jira|...] [--alias <host>]... [--scheme bearer|basic|header:<n>|query:<n>] [--mode path-prefix|path-exact|path-regex|query:<p>|none] [--config '<json>']
 ./setup.sh gateway instance show <id> | remove <id>
 ./setup.sh gateway secret set <id> [--url <base-url>] [--token-stdin] | status <id> | clear <id>
 ./setup.sh gateway allow <id> list | add <entry> | remove <entry>
@@ -283,14 +285,17 @@ never sees.
 
 ### Agents and login
 
-The built-in agents, `claude-code` and `opencode`, are configured in
-`agents/<id>/agent.json`. Log in with `./setup.sh agent login claude-code`, which
-uses the agent's own OAuth flow for subscription access. Alternatively, add a token
-to `state/agents/claude-code/env`: `CLAUDE_CODE_OAUTH_TOKEN=...` from
-`claude setup-token`, or `ANTHROPIC_API_KEY=...`.
+The built-in agents — `claude-code`, `opencode` (v2, `@opencode/cli`) and
+`antigravity` — are configured in `agents/<id>/agent.json`. Log in with
+`./setup.sh agent login <id>`, which uses the agent's own OAuth flow for
+subscription access. Alternatively, add a token or API key to
+`state/agents/<id>/env` (for example `CLAUDE_CODE_OAUTH_TOKEN=...` from
+`claude setup-token`, `ANTHROPIC_API_KEY=...`, or `GEMINI_API_KEY=...` for
+Antigravity).
 
-Credentials are stored under `state/agents/<id>/` and mounted only into that
-agent's containers.
+Each enabled agent receives its own rendered `AGENTS.md` containing only that
+agent's section alongside the shared workspace instructions. Credentials are
+stored under `state/agents/<id>/` and mounted only into that agent's containers.
 
 ### Local models
 
@@ -373,13 +378,15 @@ in the app's sidebar. `init` creates four starter skills: `deliver-change`,
 ### Access to internal systems
 
 A separate gateway container holds the credentials for internal systems. The agent
-gets a hostname and a read-only API limited to approved content. The sidecar is a
-Java runtime (`gateway/gateway.jar`, jlink image built from `gateway/Containerfile`)
-and every system type is a plugin: `http` is built in (any REST API behind a static
-secret, declared with `--config`), `confluence` and `jira` ship as jars in
-`gateway/plugins/`, and your own jar is a class implementing `GatewayPlugin` from
-`lyngvi-gateway-api` plus a `META-INF/services` entry, dropped in with
-`gateway plugin install`. To add a system:
+gets a hostname and an allowlisted API (read-only by default) limited to approved
+content. The sidecar is a Java runtime (`gateway/gateway.jar`, jlink image built
+from `gateway/Containerfile`) and every system type is a plugin: `http` and `mysql`
+are built in (`http` covers any REST API behind a static secret, declared with
+`--config`; `mysql` exposes a table-allowlisted HTTP/JSON SQL API over `/tables`,
+`/rows`, `/query` and opt-in `/execute` while keeping the database password inside
+the gateway), `confluence` and `jira` ship as jars in `gateway/plugins/`, and your
+own jar is a class implementing `GatewayPlugin` from `lyngvi-gateway-api` plus a
+`META-INF/services` entry, dropped in with `gateway plugin install`. To add a system:
 
 ```sh
 ./setup.sh gateway instance add wiki --plugin confluence --hostname wiki.gateway.local
